@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Utkikken</title>
+<meta name="claude:search" content="Utkikken is a short first-person narrative exploration game in the browser. You are a fire lookout in a Norwegian forest in the summer of 1987, walking trails between a lake, a mountain cairn and an old mining hut while a colleague talks to you over the radio and you pick replies. Painterly flat-coloured low-poly 3D with layered fog and a sky that turns from afternoon gold to sunset, dusk and night. Walking simulator, story game, radio dialogue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans+SC:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--f:'Alegreya Sans',system-ui,sans-serif;--sc:'Alegreya Sans SC','Alegreya Sans',sans-serif;--sol:#ffb36b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1a2a;color:#fff6e6;font:17px/1.45 var(--f);user-select:none}
+#stage canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;cursor:pointer}
+.ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+[hidden]{display:none!important}
+#title{background:linear-gradient(180deg,rgba(30,18,40,.25),rgba(30,18,40,0) 40%,rgba(30,18,40,.55));gap:6px}
+h1{margin:0;font:800 clamp(56px,11vw,132px)/.9 var(--sc);color:#fff3dc;text-shadow:0 6px 40px rgba(120,40,20,.45)}
+#title p{margin:0;font-size:clamp(17px,2.2vw,22px);font-style:italic;opacity:.92}
+.btn{margin-top:26px;border:2px solid #fff3dc;background:rgba(40,20,30,.25);color:#fff3dc;font:700 22px var(--sc);padding:10px 40px;border-radius:40px;transition:background .2s}
+.btn:hover,.btn:focus-visible{background:#fff3dc;color:#3a2030;outline:none}
+#title small{margin-top:18px;font-size:14px;opacity:.8;max-width:40em;padding:0 16px}
+#touch{display:none;color:#ffcf9a;font-weight:700}
+@media(pointer:coarse){#touch{display:block}}
+#fade{position:fixed;inset:0;background:#120e18;z-index:30;opacity:0;pointer-events:none;transition:opacity 1.4s;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+#fade.on{opacity:1;pointer-events:auto}
+#fadeT{font:italic 400 clamp(20px,3vw,30px)/1.4 var(--f);max-width:30em;transition:opacity .8s;opacity:0}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+#comp{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(420px,80vw);height:34px;opacity:.85}
+#obj{position:absolute;top:16px;left:18px;max-width:min(320px,40vw);font-size:15px}
+#obj b{display:block;font:700 13px var(--sc);opacity:.75}
+#obj span{transition:opacity .6s}
+#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,246,230,.75)}
+#prompt{position:absolute;left:50%;top:calc(50% + 36px);transform:translateX(-50%);font-size:17px;opacity:0;transition:opacity .2s;white-space:nowrap}
+#lockmsg{position:absolute;left:50%;top:38%;transform:translateX(-50%);background:rgba(25,16,30,.6);padding:8px 18px;border-radius:30px;font-size:17px;display:none}
+#prompt kbd{display:inline-block;border:1.5px solid #fff6e6;border-radius:5px;padding:0 7px;margin-right:8px;font:700 14px var(--f)}
+#sub{position:absolute;left:50%;bottom:clamp(70px,13vh,130px);transform:translateX(-50%);width:min(760px,92vw);text-align:center;font-size:clamp(18px,2.2vw,22px);transition:opacity .35s;opacity:0}
+#sub b{font-weight:700;margin-right:6px}
+#sub b.S{color:var(--sol)}#sub b.D{color:#9fd3ff}#sub b.K{color:#d6c7ff}
+#sub i{font-style:italic;opacity:.85}
+#choices{position:absolute;left:50%;bottom:clamp(70px,13vh,130px);transform:translateX(-50%);display:grid;gap:6px;width:min(560px,92vw);pointer-events:auto}
+#choices button{border:0;text-align:left;background:rgba(25,16,30,.55);color:#fff6e6;padding:8px 14px;border-radius:8px;font-size:18px;text-shadow:none}
+#choices button:hover,#choices button:focus-visible{background:rgba(255,179,107,.9);color:#2a1620;outline:none}
+#choices button kbd{font:700 14px var(--f);opacity:.7;margin-right:10px}
+#cbar{height:3px;background:var(--sol);border-radius:2px;transform-origin:left}
+#radio{position:absolute;right:22px;bottom:22px;width:52px;opacity:.5;transition:opacity .3s}
+#radio.on{opacity:1}
+#radio .led{fill:#5a2a2a}
+#radio.on .led{fill:#ff4d3d;animation:bl .5s infinite alternate}
+@keyframes bl{to{fill:#ff9a6a}}
+#hint{position:absolute;left:18px;bottom:20px;font-size:14px;opacity:.8;transition:opacity 1s;max-width:46vw}
+#hint kbd{border:1px solid currentColor;border-radius:4px;padding:0 5px;font:700 12px var(--f)}
+#map{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;background:rgba(20,12,24,.45);pointer-events:none}
+#mapw{position:relative;width:min(86vh,92vw);aspect-ratio:1;background:#efe3c4;border-radius:6px;box-shadow:0 20px 60px rgba(0,0,0,.45);transform:rotate(-1.2deg);padding:14px}
+#mapw canvas{width:100%;height:100%;display:block;border-radius:3px}
+#mapw p{position:absolute;left:0;right:0;bottom:-34px;margin:0;text-align:center;font-size:14px;opacity:.9}
+#pause{background:rgba(20,12,24,.6);gap:10px}
+#pause h2,#end h2{margin:0;font:800 clamp(40px,7vw,72px)/1 var(--sc)}
+#pause label{display:flex;gap:10px;align-items:center;font-size:15px;margin-top:8px}
+#pause input{accent-color:var(--sol);width:140px}
+#end{background:radial-gradient(ellipse at center,rgba(10,14,32,.35),rgba(10,14,32,.85));gap:8px}
+#end p{margin:0;max-width:32em;font-style:italic;font-size:19px;padding:0 16px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" hidden>
+  <canvas id="comp" width="840" height="68"></canvas>
+  <div id="obj"><b>Oppgave</b><span id="objT"></span></div>
+  <div id="dot"></div>
+  <div id="prompt"></div>
+  <div id="lockmsg">Klikk for å se deg rundt</div>
+  <div id="sub"></div>
+  <div id="choices"></div>
+  <svg id="radio" viewBox="0 0 52 96" aria-hidden="true"><rect x="40" y="0" width="5" height="26" rx="2" fill="#2b2730"/><rect x="4" y="20" width="44" height="74" rx="8" fill="#e8743b" stroke="#2b2730" stroke-width="3"/><rect x="11" y="30" width="30" height="16" rx="3" fill="#2b2730"/><g fill="#2b2730"><rect x="11" y="54" width="30" height="3" rx="1"/><rect x="11" y="61" width="30" height="3" rx="1"/><rect x="11" y="68" width="30" height="3" rx="1"/><rect x="11" y="75" width="30" height="3" rx="1"/></g><circle class="led" cx="38" cy="86" r="3.5"/></svg>
+  <div id="hint">WASD gå · Shift løp · Mus se deg rundt · <kbd>E</kbd> bruk · <kbd>M</kbd> kart · <kbd>1</kbd>–<kbd>3</kbd> svar på radio · Esc pause</div>
+</div>
+
+<div id="map" hidden><div id="mapw"><canvas id="mapc" width="640" height="640"></canvas><p>Gråfjell vaktområde · <kbd>M</kbd> lukk</p></div></div>
+
+<div id="title" class="ov">
+  <h1>Utkikken</h1>
+  <p>Gråfjell, august 1987</p>
+  <button class="btn" id="begin">Begynn</button>
+  <small><span id="touch">Spillet krever mus og tastatur.</span>Et kort fortellerspill om en sommer i et brannvakttårn. Ca. 15 minutter. Skru på lyden. Mellomrom hopper over introen.</small>
+</div>
+
+<div id="pause" class="ov" hidden>
+  <h2>Pause</h2>
+  <button class="btn" id="resume">Fortsett</button>
+  <label>Musfølsomhet <input id="sens" type="range" min="0.4" max="3" step="0.1" value="1"></label>
+</div>
+
+<div id="end" class="ov" hidden>
+  <h2>Utkikken</h2>
+  <p id="endT"></p>
+  <button class="btn" id="again">Spill igjen</button>
+</div>
+
+<div id="fade"><div id="fadeT"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const V3=THREE.Vector3,C=THREE.Color;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+let store={};try{store=JSON.parse(localStorage.getItem('utkikken')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('utkikken',JSON.stringify(store))}catch(e){}};
+let sens=+(store.sens||1);$('#sens').value=sens;
+
+/* ---------- seeded noise ---------- */
+const rng=(a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296})(1987);
+const hash=(x,z)=>{let h=Math.imul(x|0,374761393)+Math.imul(z|0,668265263);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+const sm=t=>t*t*(3-2*t);
+function vnoise(x,z){const xi=Math.floor(x),zi=Math.floor(z),xf=sm(x-xi),zf=sm(z-zi);
+ return lerp(lerp(hash(xi,zi),hash(xi+1,zi),xf),lerp(hash(xi,zi+1),hash(xi+1,zi+1),xf),zf)}
+function fbm(x,z,o=5){let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*(vnoise(x*f,z*f)-.5);f*=2.03;a*=.5}return s*2}
+
+/* ---------- places ---------- */
+const TW={x:20,z:30},LK={x:-150,z:-60},CA={x:170,z:-140},HT={x:110,z:170},KV={x:40,z:-372};
+function H(x,z){
+ const d=Math.hypot(x,z);
+ let h=fbm(x*.0075,z*.0075)*34+fbm(x*.03+7,z*.03+3,3)*5;
+ h+=24*Math.exp(-((x-TW.x)**2+(z-TW.z)**2)/(70*70));
+ h+=52*Math.exp(-((x-CA.x)**2+(z-CA.z)**2)/(75*75));
+ h-=36*Math.exp(-((x-LK.x)**2+(z-LK.z)**2)/(62*62));
+ h+=6*Math.exp(-((x-HT.x)**2+(z-HT.z)**2)/(40*40));
+ const e=Math.max(0,d-285);h+=e*.55+e*fbm(x*.01+3,z*.01+9,3)*.45;
+ return h}
+const waterY=H(LK.x,LK.z)+10;
+// campfire: walk from lake centre toward the tower until dry
+const CP={x:0,z:0};{const dx=TW.x-LK.x,dz=TW.z-LK.z,l=Math.hypot(dx,dz);for(let s=0;s<200;s+=1){const x=LK.x+dx/l*s,z=LK.z+dz/l*s;if(H(x,z)>waterY+2.2){CP.x=x+dx/l*4;CP.z=z+dz/l*4;break}}}
+const PATHS=[[TW,{x:-30,z:10},{x:-85,z:-15},CP],[TW,CA],[CA,{x:205,z:-30},{x:170,z:90},HT],[HT,{x:60,z:110},TW]];
+function segDist(px,pz,a,b){const dx=b.x-a.x,dz=b.z-a.z,t=clamp(((px-a.x)*dx+(pz-a.z)*dz)/(dx*dx+dz*dz),0,1);return Math.hypot(px-a.x-dx*t,pz-a.z-dz*t)}
+function pathDist(x,z){let m=1e9;for(const p of PATHS)for(let i=0;i<p.length-1;i++)m=Math.min(m,segDist(x,z,p[i],p[i+1]));return m}
+
+/* ---------- renderer ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setSize(innerWidth,innerHeight);
+$('#stage').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xf0c890,60,650);
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,2600);camera.rotation.order='YXZ';
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
+
+/* ---------- palettes ---------- */
+const PAL={
+ day:{top:'#4f9cc4',hor:'#f5d9a0',sun:'#fff0c4',light:'#ffe2a6',li:1.05,hs:'#c6e2e4',hg:'#6a5a3c',hi:.6,fog:'#efd4a0',fn:70,ff:680,ridge:'#3e6070',elev:.62,az:-.7,water:'#3f8496',star:0,glow:.0},
+ sunset:{top:'#d9663c',hor:'#ffc56a',sun:'#fff0b0',light:'#ff9450',li:1.15,hs:'#ffb184',hg:'#5a2e2c',hi:.55,fog:'#f4a85e',fn:50,ff:600,ridge:'#7a3a40',elev:.07,az:-1.25,water:'#c8704a',star:0,glow:.2},
+ dusk:{top:'#3a3266',hor:'#e07466',sun:'#ffb08a',light:'#c06a86',li:.55,hs:'#8a70aa',hg:'#2c1f36',hi:.55,fog:'#8c5a7c',fn:35,ff:520,ridge:'#4a2c52',elev:-.05,az:-1.4,water:'#6a4a76',star:.35,glow:.8},
+ night:{top:'#0c1430',hor:'#2b3c62',sun:'#dfe8ff',light:'#8aa6e0',li:.32,hs:'#3c4c80',hg:'#0b0f1e',hi:.5,fog:'#1d2a48',fn:25,ff:440,ridge:'#16203c',elev:.5,az:2.2,water:'#22345a',star:1,glow:1}
+};
+const cur={};const from={},to={};let palT=1,palDur=1;
+const keysC=['top','hor','sun','light','hs','hg','fog','ridge','water'],keysN=['li','hi','fn','ff','elev','az','star','glow'];
+function setPalNow(p){const P=PAL[p];keysC.forEach(k=>cur[k]=new C(P[k]));keysN.forEach(k=>cur[k]=P[k]);palT=1}
+function toPal(p,dur=8){keysC.forEach(k=>from[k]=cur[k].clone());keysN.forEach(k=>from[k]=cur[k]);const P=PAL[p];keysC.forEach(k=>to[k]=new C(P[k]));keysN.forEach(k=>to[k]=P[k]);palT=0;palDur=dur}
+setPalNow('day');
+
+/* ---------- sky ---------- */
+const skyU={top:{value:new C()},hor:{value:new C()},sunDir:{value:new V3()},sunCol:{value:new C()},night:{value:0}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(2000,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:skyU,
+ vertexShader:'varying vec3 vP;void main(){vP=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+ fragmentShader:`uniform vec3 top;uniform vec3 hor;uniform vec3 sunDir;uniform vec3 sunCol;uniform float night;varying vec3 vP;
+ void main(){float h=vP.y;vec3 c=mix(hor,top,smoothstep(-.02,.55,h));float s=max(dot(vP,normalize(sunDir)),0.0);
+ c+=sunCol*pow(s,9.0)*(.35-night*.2);c+=sunCol*pow(s,90.0)*.4;c=mix(c,sunCol,smoothstep(.9992-night*.0003,.9996-night*.0003,s));gl_FragColor=vec4(c,1.0);}`}));
+scene.add(sky);
+// stars
+const stars=(()=>{const n=1600,p=new Float32Array(n*3);for(let i=0;i<n;i++){const u=rng(),v=rng()*.9+.08,th=u*Math.PI*2,ph=Math.acos(v);p[i*3]=Math.sin(ph)*Math.cos(th)*1800;p[i*3+1]=Math.cos(ph)*1800;p[i*3+2]=Math.sin(ph)*Math.sin(th)*1800}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=new THREE.Points(g,new THREE.PointsMaterial({color:'#fff8e8',size:2.2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false}));scene.add(m);return m})();
+
+const hemi=new THREE.HemisphereLight(0xffffff,0x444444,.6);scene.add(hemi);
+const sunL=new THREE.DirectionalLight(0xffffff,1);scene.add(sunL);scene.add(sunL.target);
+
+/* ---------- distant ridges ---------- */
+const ridges=[];
+[[520,150,.32,1],[660,190,.52,2],[820,240,.7,3],[1000,300,.84,4]].forEach(([R,amp,k,seed])=>{
+ const seg=180,pos=[],idx=[];
+ for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,x=Math.cos(a)*R,z=Math.sin(a)*R;
+  let h=amp*(.35+.65*Math.max(0,fbm(Math.cos(a)*3+seed*9,Math.sin(a)*3+seed*5,4)+.45));
+  if(seed===1&&Math.abs(Math.atan2(z,x)-Math.atan2(KV.z,KV.x))<.08)h*=.7;
+  pos.push(x,-30,z,x,h,z);if(i<seg){const b=i*2;idx.push(b,b+2,b+1,b+1,b+2,b+3)}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);
+ const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:'#000',fog:false,side:THREE.DoubleSide}));m.renderOrder=-1;scene.add(m);ridges.push({m,k})});
+
+/* ---------- terrain ---------- */
+const SIZE=820,SEG=205;
+const terrain=(()=>{const g0=new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG);g0.rotateX(-Math.PI/2);const p=g0.attributes.position;
+ for(let i=0;i<p.count;i++)p.setY(i,H(p.getX(i),p.getZ(i)));
+ const g=g0.toNonIndexed();g.computeVertexNormals();const P=g.attributes.position,N=g.attributes.normal,col=new Float32Array(P.count*3);
+ const cGrass=new C('#c19a45'),cGreen=new C('#7a8540'),cRock=new C('#857a6e'),cSand=new C('#cdb27c'),cPath=new C('#8e6a44'),cHigh=new C('#9a8f80'),c=new C();
+ for(let i=0;i<P.count;i+=3){const x=(P.getX(i)+P.getX(i+1)+P.getX(i+2))/3,y=(P.getY(i)+P.getY(i+1)+P.getY(i+2))/3,z=(P.getZ(i)+P.getZ(i+1)+P.getZ(i+2))/3,ny=N.getY(i);
+  const n=fbm(x*.02+40,z*.02,3);
+  if(y<waterY+1.4)c.copy(cSand);
+  else if(pathDist(x,z)<2.3)c.copy(cPath);
+  else if(ny<.78)c.copy(cRock).lerp(cHigh,clamp((y-40)/60,0,1));
+  else{c.copy(cGreen).lerp(cGrass,clamp(n*1.6+.5,0,1));if(y>58)c.lerp(cHigh,clamp((y-58)/30,0,.8))}
+  const j=1+(hash(x*7|0,z*7|0)-.5)*.08;
+  for(let k=0;k<3;k++){col[(i+k)*3]=c.r*j;col[(i+k)*3+1]=c.g*j;col[(i+k)*3+2]=c.b*j}}
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));
+ const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));scene.add(m);return m})();
+const water=new THREE.Mesh(new THREE.CircleGeometry(140,64),new THREE.MeshPhongMaterial({color:'#3f8496',shininess:90,specular:0x664422,transparent:true,opacity:.92}));
+water.rotation.x=-Math.PI/2;water.position.set(LK.x,waterY,LK.z);scene.add(water);
+
+/* ---------- forest ---------- */
+const POIS=[[TW,12],[CP,16],[CA,12],[HT,14]];
+const trees=[],grid=new Map();
+for(let a=0;a<14000&&trees.length<3200;a++){
+ const x=(rng()*2-1)*300,z=(rng()*2-1)*300;if(Math.hypot(x,z)>300)continue;
+ const h=H(x,z);if(h<waterY+1.6)continue;if(pathDist(x,z)<4.5)continue;if(POIS.some(([p,r])=>Math.hypot(x-p.x,z-p.z)<r))continue;
+ const dens=fbm(x*.012+11,z*.012-4,3);if(dens<-.15)continue;if(h>70&&rng()<.7)continue;
+ const e=(H(x+2,z)-H(x-2,z))**2+(H(x,z+2)-H(x,z-2))**2;if(e>18&&rng()<.6)continue;
+ const s=.7+rng()*.75;trees.push({x,z,y:h,s});const k=((x/8)|0)+','+((z/8)|0);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(trees[trees.length-1])}
+{const n=trees.length;
+ const cone=new THREE.ConeGeometry(1,1,7);cone.translate(0,.5,0);
+ const trunk=new THREE.CylinderGeometry(.18,.28,1,6);trunk.translate(0,.5,0);
+ const low=new THREE.InstancedMesh(cone,new THREE.MeshLambertMaterial({flatShading:true}),n),up=new THREE.InstancedMesh(cone,new THREE.MeshLambertMaterial({flatShading:true}),n),tr=new THREE.InstancedMesh(trunk,new THREE.MeshLambertMaterial({color:'#4a3226'}),n);
+ const o=new THREE.Object3D(),cols=['#2c4a3e','#31523f','#28433a','#3a5a42','#264038','#3f5f44'].map(c=>new C(c));
+ trees.forEach((t,i)=>{const s=t.s;o.rotation.set(0,hash(i,3)*6,0);
+  o.position.set(t.x,t.y-.3,t.z);o.scale.set(.6*s,2.4*s,.6*s);o.updateMatrix();tr.setMatrixAt(i,o.matrix);
+  o.position.set(t.x,t.y+1.4*s,t.z);o.scale.set(2.6*s,6.5*s,2.6*s);o.updateMatrix();low.setMatrixAt(i,o.matrix);
+  o.position.set(t.x,t.y+4.6*s,t.z);o.scale.set(1.8*s,6.2*s,1.8*s);o.updateMatrix();up.setMatrixAt(i,o.matrix);
+  const c=cols[i%cols.length];low.setColorAt(i,c);up.setColorAt(i,c.clone().multiplyScalar(1.12))});
+ scene.add(low,up,tr)}
+// rocks
+{const n=260,g=new THREE.IcosahedronGeometry(1,0),m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color:'#8d857a',flatShading:true}),n),o=new THREE.Object3D();
+ for(let i=0;i<n;i++){let x,z;do{x=(rng()*2-1)*290;z=(rng()*2-1)*290}while(pathDist(x,z)<3||Math.hypot(x,z)>290);
+  const s=.5+rng()*2.2;o.position.set(x,H(x,z)+s*.2,z);o.scale.set(s*(1+rng()*.6),s*.7,s);o.rotation.set(rng(),rng()*6,rng());o.updateMatrix();m.setMatrixAt(i,o.matrix)}
+ scene.add(m)}
+// grass tufts and flowers near paths
+{const n=1800,g=new THREE.ConeGeometry(.25,1,3);g.translate(0,.5,0);const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({flatShading:true}),n),o=new THREE.Object3D();
+ const cc=[new C('#c9a24e'),new C('#a8a24a'),new C('#d8b45a'),new C('#e07a4a'),new C('#f2e6c8')];
+ for(let i=0;i<n;i++){let x,z,h;do{x=(rng()*2-1)*280;z=(rng()*2-1)*280;h=H(x,z)}while(h<waterY+1.5||pathDist(x,z)<2.4);
+  o.position.set(x,h-.1,z);const s=.6+rng()*.9;o.scale.set(s,s*(1+rng()),s);o.rotation.set((rng()-.5)*.4,rng()*6,(rng()-.5)*.4);o.updateMatrix();m.setMatrixAt(i,o.matrix);m.setColorAt(i,cc[i%17===0?3:i%23===0?4:i%3])}
+ scene.add(m)}
+
+/* ---------- props ---------- */
+const solids=[];// circle colliders
+const L=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c,flatShading:true},o||{}));
+function mesh(geo,mat,x,y,z,par=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);par.add(m);return m}
+const BX=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+// lookout tower
+const TY=H(TW.x,TW.z),TOP=TY+14.2;
+const tower=new THREE.Group();tower.position.set(TW.x,TY,TW.z);scene.add(tower);
+{const wood=L('#7a5236'),dark=L('#4d3324'),cab=L('#d9a56a'),roof=L('#5a3a2c'),win=L('#2c2a3a');
+ for(const [a,b] of [[-3,-3],[3,-3],[-3,3],[3,3]]){const leg=mesh(BX(.4,14.6,.4),wood,a*.86,7,b*.86,tower);leg.rotation.set(b*.025,0,-a*.025);solids.push({x:TW.x+a*.9,z:TW.z+b*.9,r:.5})}
+ for(let y=2;y<14;y+=3.4){mesh(BX(6,.25,.25),dark,0,y,-2.7+y*.02,tower);mesh(BX(6,.25,.25),dark,0,y,2.7-y*.02,tower);mesh(BX(.25,.25,6),dark,-2.7+y*.02,y,0,tower);mesh(BX(.25,.25,6),dark,2.7-y*.02,y,0,tower);
+  const x1=mesh(BX(.15,.15,7.2),dark,-2.62+y*.02,y+1.7,0,tower);x1.rotation.x=.48*(y%2?1:-1);const x2=mesh(BX(.15,.15,7.2),dark,2.62-y*.02,y+1.7,0,tower);x2.rotation.x=-.48;}
+ for(let i=0;i<9;i++){const s=mesh(BX(1.2,.12,.5),wood,1.2,i*1.55+.5,-1.2+((i%2)?1.2:0),tower);s.rotation.y=i%2?.3:-.3}
+ mesh(BX(6.6,.35,6.6),wood,0,14,0,tower);
+ for(const [a,b,w,d] of [[0,-3.2,6.6,.2],[0,3.2,6.6,.2],[-3.2,0,.2,6.6],[3.2,0,.2,6.6]]){mesh(BX(w,1.1,d),cab,a,14.7,b,tower);mesh(BX(w+.1,.12,d+.1),wood,a,15.3,b,tower)}
+ for(const [a,b] of [[-3.2,-3.2],[3.2,-3.2],[-3.2,3.2],[3.2,3.2]])mesh(BX(.22,3,.22),wood,a,15.6,b,tower);
+ const rg=new THREE.ConeGeometry(Math.SQRT1_2,1,4);rg.rotateY(Math.PI/4);const r=mesh(rg,roof,0,17.6,0,tower);r.scale.set(7.6,1.6,7.6);
+ mesh(BX(6.8,.12,6.8),L('#a8774e',{emissive:'#4a2c1a'}),0,16.75,0,tower);
+ mesh(BX(1.6,.9,1),dark,0,14.6,0,tower);mesh(BX(1.4,.06,.8),L('#efe3c4'),0,15.08,0,tower);// fire finder table
+ mesh(BX(.9,.75,.6),dark,-2.2,14.55,-2.2,tower);mesh(BX(.3,.35,.15),L('#e8743b'),-2.2,15.1,-2.2,tower);
+ mesh(BX(.9,.05,.9),win,2.2,14.2,2.2,tower);// hatch
+}
+const towerLamp=new THREE.PointLight(0xffc27a,0,18);towerLamp.position.set(TW.x,TOP+1.8,TW.z);scene.add(towerLamp);
+// far tower (Kvitåsen)
+const KY=H(KV.x,KV.z);
+{const g=new THREE.Group();g.position.set(KV.x,KY,KV.z);scene.add(g);const m=L('#2a2430');for(const [a,b] of [[-2,-2],[2,-2],[-2,2],[2,2]])mesh(BX(.5,12,.5),m,a,6,b,g);mesh(BX(5,3,5),m,0,13.5,0,g);const r=mesh(new THREE.ConeGeometry(4,2,4),m,0,16,0,g);r.rotation.y=Math.PI/4}
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+function glow(color,x,y,z,s){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}));sp.position.set(x,y,z);sp.scale.setScalar(s);scene.add(sp);return sp}
+const kvGlow=glow('#ffcf8a',KV.x,KY+13.5,KV.z,26);
+const twGlow=glow('#ffcf8a',TW.x,TOP+1.5,TW.z,9);
+// campfire, tent
+const CY=H(CP.x,CP.z);
+const fire=new THREE.Group();fire.position.set(CP.x,CY,CP.z);scene.add(fire);
+{const lg=L('#5a3a28');for(let i=0;i<5;i++){const l=mesh(BX(.2,.2,1.4),lg,0,.15,0,fire);l.rotation.y=i*1.25;l.rotation.x=.25}
+ for(let i=0;i<9;i++){const a=i/9*Math.PI*2;mesh(new THREE.DodecahedronGeometry(.28,0),L('#8a837a'),Math.cos(a)*.95,.1,Math.sin(a)*.95,fire)}}
+const flames=[];{const fm=[new THREE.MeshBasicMaterial({color:'#ff7a2a'}),new THREE.MeshBasicMaterial({color:'#ffc94a'})];
+ for(let i=0;i<4;i++){const f=mesh(new THREE.ConeGeometry(.35-i*.05,1.2,6),fm[i%2],(i%2-.5)*.25,.7,(i>1?.15:-.15),fire);flames.push(f)}}
+const fireL=new THREE.PointLight(0xff8a3a,1.2,16);fireL.position.set(CP.x,CY+1.2,CP.z);scene.add(fireL);
+const smokeM=[];{for(let i=0;i<34;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:'#d8d2cc',transparent:true,depthWrite:false,opacity:0}));s.userData={t:i/34};scene.add(s);smokeM.push(s)}}
+let fireOn=true,smokeK=1;
+const tentP={x:CP.x+5,z:CP.z-3.5},tentY=H(tentP.x,tentP.z);
+{const g=new THREE.Group();g.position.set(tentP.x,tentY,tentP.z);g.rotation.y=.6;scene.add(g);
+ const tg=new THREE.CylinderGeometry(1.4,1.4,3,3,1,false);tg.rotateZ(Math.PI/2);tg.rotateX(-Math.PI/2);mesh(tg,L('#d9682e'),0,.7,0,g);mesh(BX(.5,.08,.35),L('#3f5a6a'),1.9,.05,.6,g);solids.push({x:tentP.x,z:tentP.z,r:1.6})}
+// telephone line
+const poles=[];{const n=13;for(let i=1;i<=n;i++){const t=i/(n+1);const x=lerp(TW.x,CA.x,t)+4,z=lerp(TW.z,CA.z,t)+4,y=H(x,z);poles.push(new V3(x,y+7,z));
+  const p=mesh(new THREE.CylinderGeometry(.13,.17,7.4,6),L('#5d4433'),x,y+3.5,z);const cb=mesh(BX(1.6,.12,.12),L('#4a3426'),x,y+6.8,z);cb.rotation.y=Math.atan2(CA.x-TW.x,CA.z-TW.z)+Math.PI/2;solids.push({x,z,r:.3})}
+ const wm=new THREE.LineBasicMaterial({color:'#2a2026'});
+ for(let i=0;i<poles.length-1;i++){const a=poles[i],b=poles[i+1],pts=[];for(let k=0;k<=8;k++){const t=k/8;pts.push(new V3(lerp(a.x,b.x,t),lerp(a.y,b.y,t)-Math.sin(t*Math.PI)*.9,lerp(a.z,b.z,t)))}scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),wm))}
+ const last=poles[poles.length-1];scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([last,new V3(last.x+.6,last.y-3.2,last.z+.8),new V3(last.x+1.4,last.y-6.6,last.z+.9)]),wm))}
+// cairn
+const CAY=H(CA.x,CA.z);
+{const sm=L('#9b9184');for(let i=0;i<14;i++){const r=1.2-i*.07;const a=i*2.1;mesh(new THREE.DodecahedronGeometry(r,0),sm,CA.x+Math.cos(a)*.25,CAY+.5+i*.5,CA.z+Math.sin(a)*.25).rotation.set(i,i*2,0)}
+ solids.push({x:CA.x,z:CA.z,r:1.4})}
+const boxP={x:CA.x+1.8,z:CA.z+.8};const tin=mesh(BX(.5,.25,.35),L('#b8483a'),boxP.x,H(boxP.x,boxP.z)+.15,boxP.z);
+// mining hut
+const HY=H(HT.x,HT.z);
+const hut=new THREE.Group();hut.position.set(HT.x,HY,HT.z);hut.rotation.y=-.5;scene.add(hut);
+{mesh(BX(7,3.4,5.4),L('#6b4a36'),0,1.5,0,hut);for(let y=.3;y<3.2;y+=.45)mesh(BX(7.1,.08,5.5),L('#5a3d2c'),0,y,0,hut);
+ const rg=new THREE.CylinderGeometry(.01,4.2,2.4,4,1);rg.rotateY(Math.PI/4);const r=mesh(rg,L('#3d2e2a'),0,4.4,0,hut);r.scale.set(1.25,1,.95);
+ mesh(BX(1.2,2.2,.1),L('#3a2820'),0,1.1,2.72,hut);mesh(BX(1,.8,.1),L('#2c2a3a'),2,1.9,2.72,hut);
+ mesh(BX(2.2,.12,.7),L('#7a5236'),-2,.7,3.6,hut);mesh(BX(.12,.7,.6),L('#5a3d2c'),-3,.35,3.6,hut);mesh(BX(.12,.7,.6),L('#5a3d2c'),-1,.35,3.6,hut);
+ mesh(BX(.5,.3,.3),L('#2a2a30'),-2.2,.92,3.6,hut);mesh(BX(.22,.36,.22),L('#e0b060'),-1.3,.95,3.6,hut);
+ mesh(new THREE.CylinderGeometry(.6,.6,1.2,10),L('#55504a'),4.3,.6,-1.5,hut);// barrel
+ for(let i=0;i<3;i++)mesh(new THREE.CylinderGeometry(.06,.06,1.6,5),L('#3a2c26'),-4.5+i*.4,.8,-2,hut).rotation.z=.4;
+ solids.push({x:HT.x,z:HT.z,r:4.3})}
+hut.updateMatrixWorld(true);
+const tapeP=new V3(-2.2,.92,3.6);hut.localToWorld(tapeP);
+const lanternP=new V3(-1.3,1.2,3.6);hut.localToWorld(lanternP);
+const hutL=new THREE.PointLight(0xffb060,0,20);hutL.position.copy(lanternP);scene.add(hutL);
+const hutGlow=glow('#ffc06a',lanternP.x,lanternP.y,lanternP.z,5);
+
+/* ---------- map canvas ---------- */
+const MAPN=640,mapBase=document.createElement('canvas');mapBase.width=mapBase.height=MAPN;
+const W2M=x=>(x+320)/640*MAPN;
+function drawMapBase(){const x=mapBase.getContext('2d'),img=x.createImageData(MAPN,MAPN),N=MAPN/2,hs=new Float32Array(N*N);
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++)hs[j*N+i]=H(i/N*640-320,j/N*640-320);
+ for(let j=0;j<MAPN;j++)for(let i=0;i<MAPN;i++){const a=(i>>1),b=(j>>1),h=hs[b*N+a];let r=239,g=227,bl=196;
+  if(h<waterY){r=150;g=186;bl=190}else{const sh=(hs[b*N+Math.min(a+1,N-1)]-h)*-2.2;r+=sh;g+=sh;bl+=sh;
+   const c1=Math.floor(h/10),c2=Math.floor(hs[b*N+Math.min(a+1,N-1)]/10),c3=Math.floor(hs[Math.min(b+1,N-1)*N+a]/10);if(c1!==c2||c1!==c3){r-=45;g-=55;bl-=70}}
+  const o=(j*MAPN+i)*4;img.data[o]=r;img.data[o+1]=g;img.data[o+2]=bl;img.data[o+3]=255}
+ x.putImageData(img,0,0);
+ x.setLineDash([7,6]);x.lineWidth=2.4;x.strokeStyle='#8a4e2c';for(const p of PATHS){x.beginPath();p.forEach((q,i)=>i?x.lineTo(W2M(q.x),W2M(q.z)):x.moveTo(W2M(q.x),W2M(q.z)));x.stroke()}
+ x.setLineDash([2,5]);x.strokeStyle='#3a3040';x.lineWidth=1.6;x.beginPath();poles.forEach((p,i)=>i?x.lineTo(W2M(p.x),W2M(p.z)):x.moveTo(W2M(p.x),W2M(p.z)));x.stroke();x.setLineDash([]);
+ x.font='italic 600 19px "Alegreya Sans",sans-serif';x.fillStyle='#3a2b26';x.textAlign='center';
+ const lab=(p,t,dy=-14)=>{x.beginPath();x.arc(W2M(p.x),W2M(p.z),5,0,7);x.fill();x.fillText(t,W2M(p.x),W2M(p.z)+dy)};
+ lab(TW,'Gråfjell-tårnet');lab(CA,'Steinnuten');lab(HT,'Gruvehytta',24);x.fillText('Bjørkvatnet',W2M(LK.x),W2M(LK.z));
+ x.font='700 22px "Alegreya Sans SC",sans-serif';x.fillText('N',MAPN-34,44);x.beginPath();x.moveTo(MAPN-34,52);x.lineTo(MAPN-41,76);x.lineTo(MAPN-34,70);x.lineTo(MAPN-27,76);x.closePath();x.fill();
+ x.font='italic 15px "Alegreya Sans",sans-serif';x.textAlign='left';x.fillText('↑ Kvitåsen (12 km)',W2M(KV.x)-60,24)}
+
+/* ---------- player ---------- */
+const P={x:TW.x,z:TW.z,y:TOP,vy:0,yaw:0,pitch:-.05,onTower:true,step:0,bob:0};
+const keys={};
+function blocked(x,z){if(Math.hypot(x,z)>288)return true;if(!P.onTower&&H(x,z)<waterY-.4)return true;
+ for(const s of solids)if((x-s.x)**2+(z-s.z)**2<(s.r+.35)**2)return true;
+ const gx=(x/8)|0,gz=(z/8)|0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=grid.get((gx+a)+','+(gz+b));if(c)for(const t of c)if((x-t.x)**2+(z-t.z)**2<(.45*t.s+.35)**2)return true}return false}
+function updPlayer(dt){
+ const f=new V3(-Math.sin(P.yaw),0,-Math.cos(P.yaw)),r=new V3(Math.cos(P.yaw),0,-Math.sin(P.yaw)),w=new V3();
+ if(keys.KeyW||keys.ArrowUp)w.add(f);if(keys.KeyS||keys.ArrowDown)w.sub(f);if(keys.KeyD||keys.ArrowRight)w.add(r);if(keys.KeyA||keys.ArrowLeft)w.sub(r);
+ const moving=w.lengthSq()>0;if(moving)w.normalize();
+ const sp=(keys.ShiftLeft||keys.ShiftRight)&&!P.onTower?7.2:P.onTower?2.4:4.4;
+ const dx=w.x*sp*dt,dz=w.z*sp*dt;
+ if(P.onTower){P.x=clamp(P.x+dx,TW.x-2.5,TW.x+2.5);P.z=clamp(P.z+dz,TW.z-2.5,TW.z+2.5);P.y=TOP}
+ else{if(!blocked(P.x+dx,P.z))P.x+=dx;if(!blocked(P.x,P.z+dz))P.z+=dz;
+  const gy=H(P.x,P.z);P.y+=(gy-P.y)*Math.min(1,dt*12)}
+ if(moving){P.bob+=dt*sp*1.9;P.step+=sp*dt;if(P.step>(sp>5?2.1:1.7)){P.step=0;sfx.step(sp>5)}}
+ const rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ camera.position.set(P.x,P.y+1.68+(rm||!moving?0:Math.abs(Math.sin(P.bob))*.06),P.z);
+ camera.rotation.set(P.pitch,P.yaw,rm||!moving?0:Math.sin(P.bob)*.006)}
+
+/* ---------- audio ---------- */
+let AC=null,master,nbuf,wind,windG,amb={};
+function audioInit(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=.55;master.connect(AC.destination);
+ nbuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=nbuf.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;l=(l+.02*w)/1.02;d[i]=w*.6+l*3}
+ wind=AC.createBufferSource();wind.buffer=nbuf;wind.loop=true;const fl=AC.createBiquadFilter();fl.type='lowpass';fl.frequency.value=420;windG=AC.createGain();windG.gain.value=.07;wind.connect(fl);fl.connect(windG);windG.connect(master);wind.start();amb.fl=fl}catch(e){AC=null}}
+function tone(f0,f1,dur,type='sine',vol=.2,delay=0){if(!AC)return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05)}
+function nz(dur,ft,f,vol,delay=0,q=1){if(!AC)return;const t=AC.currentTime+delay,s=AC.createBufferSource(),fl=AC.createBiquadFilter(),g=AC.createGain();s.buffer=nbuf;fl.type=ft;fl.frequency.value=f;fl.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl);fl.connect(g);g.connect(master);s.start(t,Math.random());s.stop(t+dur+.05)}
+const sfx={
+ step:run=>{nz(.09,'bandpass',P.onTower?380:650+Math.random()*300,run?.22:.14,0,1.4)},
+ radio:()=>{nz(.22,'highpass',2400,.12);tone(1400,1400,.04,'square',.05)},
+ click:()=>{tone(900,900,.03,'square',.05);nz(.05,'highpass',3000,.05)},
+ bird:()=>{const b=1800+Math.random()*1400;for(let i=0;i<3+Math.random()*4;i++)tone(b+Math.random()*500,b*1.3,.07,'sine',.035,i*.11)},
+ cricket:()=>{for(let i=0;i<6;i++)tone(4300,4200,.03,'sine',.018,i*.05)},
+ crackle:v=>nz(.03,'highpass',1500,v),
+ hiss:()=>nz(1.4,'highpass',5000,.04),
+ sizzle:()=>{nz(1.8,'highpass',1800,.25);nz(1.2,'lowpass',400,.2)},
+ pick:()=>{tone(520,520,.12,'triangle',.08);tone(780,780,.18,'triangle',.07,.1)},
+ chord:()=>[196,247,294,392].forEach((f,i)=>tone(f,f*.99,4,'triangle',.05,i*.25))
+};
+
+/* ---------- timing (pause-aware) ---------- */
+const timers=[];const wait=s=>new Promise(r=>timers.push({t:s,r}));
+let paused=false,state='title';
+
+/* ---------- dialogue ---------- */
+const NAMES={S:'Solveig',D:'Du',K:'Stemme på kassett',N:''};
+let busy=false,choiceSt=null;
+function showSub(who,text){const s=$('#sub');s.innerHTML='';if(NAMES[who]){const b=document.createElement('b');b.className=who;b.textContent=NAMES[who]+':';s.appendChild(b)}
+ const t=document.createElement(who==='N'?'i':'span');t.textContent=text;s.appendChild(t);s.style.opacity=1}
+function hideSub(){$('#sub').style.opacity=0}
+async function say(who,text){if(who==='S'||who==='D')sfx.radio();$('#radio').classList.toggle('on',who==='S');showSub(who,text);
+ await wait(1.7+text.length*.052);$('#radio').classList.remove('on')}
+function choose(opts,limit=11){return new Promise(res=>{const box=$('#choices');box.innerHTML='';
+ opts.forEach((o,i)=>{const b=document.createElement('button');const k=document.createElement('kbd');k.textContent=i+1;b.append(k,o);b.onclick=()=>fin(i);box.appendChild(b)});
+ const bar=document.createElement('div');bar.id='cbar';box.appendChild(bar);hideSub();
+ const fin=i=>{if(!choiceSt)return;choiceSt=null;box.innerHTML='';if(i>=0)sfx.click();res(i)};
+ choiceSt={fin,t:limit,max:limit,n:opts.length}})}
+async function run(fn){busy=true;try{await fn()}finally{busy=false;hideSub();$('#radio').classList.remove('on')}}
+
+/* ---------- objectives ---------- */
+let stage=0,target=null,flags={};
+function objective(t,p){const o=$('#objT');o.style.opacity=0;setTimeout(()=>{o.textContent=t;o.style.opacity=1},500);target=p;sfx.pick()}
+
+/* ---------- story ---------- */
+async function intro(){
+ await wait(2.5);
+ await say('S','Kvitåsen til Gråfjell. Hører du meg? Over.');
+ let c=await choose(['Hører deg. Hvem er dette?','Høyt og tydelig.','(Ikke svar)']);
+ if(c===0)await say('D','Hører deg. Hvem er dette?');
+ if(c===1)await say('D','Høyt og tydelig.');
+ if(c<0||c===2){await say('S','Jeg vet du er der. Radioen piper når du tar den opp.');await say('D','...Hei.')}
+ await say('S','Solveig. Jeg sitter i tårnet på Kvitåsen, tolv kilometer nord for deg. Velkommen til den store stillheten.');
+ await say('S','Ser du det lille tårnet langt nord, oppe på åskammen? Det er meg.');
+ await say('S','Første dag, og jeg har allerede en jobb til deg. Se sørvest, ned mot Bjørkvatnet. Ser du røyken?');
+ objective('Finn røyken ved Bjørkvatnet, sørvest for tårnet',CP);
+ c=await choose(['Jeg ser den. Skogbrann?','Det er vel noen som griller pølser.','(Ikke svar)']);
+ if(c===0){await say('D','Jeg ser den. Er det skogbrann?');await say('S','Ikke ennå. For tynn, for stille. Et bål, tipper jeg.')}
+ else if(c===1){await say('D','Det er vel noen som griller pølser.');await say('S','I august, med denne tørken? Da får de grille dem hjemme.')}
+ else await say('S','Stille type. Det liker jeg.');
+ await say('S','Gå ned og slukk det. Stien går rett vest fra tårnet. Trykk M hvis du vil se kartet.');
+ await say('S','Og ta med deg radioen. Det er det eneste jeg har å snakke med her oppe.');
+ stage=1}
+async function campArrive(){
+ await say('D','Solveig? Jeg er ved bålet. Det brenner fortsatt, men det er ingen her.');
+ await say('S','Ingen? Ikke en fisker, ikke en stang?');
+ await say('D','Et telt. En kaffekjele. Ingen folk.');
+ await say('S','Rart. Slukk bålet først, så ser du deg rundt.');
+ objective('Slukk bålet og undersøk teltet',CP);stage=2}
+async function noteSeq(){
+ await say('N','En slitt notatbok. Det meste er fuglearter og vindretninger. På siste side, med blyant:');
+ await say('N','«Varden på Steinnuten. Han la det igjen der, slik han lovte. Jeg må se det med egne øyne. – R.»');
+ flags.note=true;if(flags.fire)await campDone();}
+async function campDone(){
+ let c=await choose(['Solveig, det står noe om en varde på Steinnuten.','Bare en gammel notatbok. Ingenting spesielt.','(Ikke si noe)']);
+ if(c===1){await say('D','Det var bare en gammel notatbok. Ingenting spesielt.');await say('S','Hm. Greit. Men noen tente det bålet.')}
+ else{if(c===0)await say('D','Solveig, det står noe om en varde på Steinnuten. «Han la det igjen der.»');
+  if(c!==0)await say('S','Fant du noe der nede?'),await say('D','En notatbok. Noen skal opp til varden på Steinnuten.');
+  await say('S','Steinnuten...')}
+ await say('S','Den gamle telefonlinja går opp dit. Og nå som du sier det: linja har vært død siden i morges.');
+ await say('S','Kan du ta en tur opp? Følg stolpene fra tårnet, så kommer du rett til varden. Du rekker det før solnedgang.');
+ toPal('sunset',40);objective('Følg telefonlinja opp til varden på Steinnuten',CA);stage=3}
+async function cairnArrive(){
+ await say('D','Jeg er oppe. Fin utsikt. Og jeg har funnet feilen på linja.');
+ await say('S','Elg? Lyn? Ekorn med ambisjoner?');
+ await say('D','Kuttet. Et rent snitt, rett over siste stolpe.');
+ const c=await choose(['Noen vil ikke at vi skal ringe ut.','Det er sikkert en forklaring.','(Ikke svar)']);
+ if(c===0){await say('D','Noen vil ikke at vi skal ringe ut.');await say('S','Ikke si sånt. Jeg sitter alene i et glasshus på en fjelltopp.')}
+ else if(c===1){await say('D','Det er sikkert en forklaring.');await say('S','Det håper jeg virkelig.')}
+ else await say('S','Hallo? ...Jeg hater når du gjør det.');
+ await say('S','Se deg rundt ved varden. Hvis noen har lagt igjen noe, er det der.');
+ objective('Let rundt varden',CA);stage=4}
+async function boxSeq(){
+ await say('N','En rusten blikkboks. Inni ligger et fotografi pakket i plast.');
+ await say('N','En ung mann foran Gråfjell-tårnet, med solbriller og et bredt glis. På baksiden: «Arne, 1971. Den siste sommeren.»');
+ await say('D','Solveig. Sier navnet Arne deg noe? Fra 1971?');
+ await say('S','...Arne Haugland. Han hadde tårnet ditt før deg. Lenge før deg.');
+ await say('S','Han forsvant en natt i september. De lette i tre uker. Folk sa han gikk seg vill i tåka.');
+ const c=await choose(['Tror du på det?','Hvorfor sa du ikke noe før?','(Ikke svar)']);
+ if(c===0){await say('D','Tror du på det?');await say('S','Arne kjente hver eneste stein her. Nei. Jeg trodde aldri på det.')}
+ else if(c===1){await say('D','Hvorfor sa du ikke noe før?');await say('S','Du hadde vært her i fire timer. Jeg ville ikke at du skulle reise hjem igjen.')}
+ else await say('S','Jeg vet. Det er mye å ta inn.');
+ await wait(1);
+ await say('S','Vent litt. Jeg ser et lys. Øst for deg, nede ved den gamle gruvehytta.');
+ await say('S','Det har ikke bodd noen der på førti år. Vær forsiktig. Og hold radioen på.');
+ toPal('dusk',30);hutL.intensity=1.4;flags.lantern=true;objective('Undersøk lyset ved Gruvehytta',HT);stage=5}
+async function hutArrive(){
+ await say('D','Jeg er ved hytta. Det står en lykt på benken. Og en kassettspiller.');
+ await say('S','Ingen der?');
+ await say('D','Ingen. Kassetten er spolt tilbake.');
+ await say('S','Spill den av. Jeg er her.');
+ objective('Spill av kassetten',{x:tapeP.x,z:tapeP.z});stage=6}
+async function tapeSeq(){
+ sfx.hiss();await wait(1.2);
+ const T=[
+  'Til den som har tårnet i år. Jeg heter Rolf. Arne var broren min.',
+  'Han gikk seg ikke vill i 1971. Han gikk fordi han ville. Han ville være et sted ingen fant ham, og det fikk han.',
+  'Han skrev til meg hver jul i femten år. Bare til meg. Jeg lovet å ikke si noe.',
+  'I vinter døde han, i en liten hytte på den andre siden av grensa. Han ba om én ting: at bildet skulle tilbake hit, der han var lykkeligst.',
+  'Bålet var mitt. Jeg ville se vannet hans en siste gang. Linja kuttet jeg selv, så du skulle gå opp og se, ikke bare ringe inn en feil.',
+  'Det var dumt. Jeg skjøter den i morgen tidlig, det lover jeg. Ta godt vare på tårnet. Han var så glad i utsikten.'];
+ for(const t of T){sfx.hiss();await say('K',t)}
+ await wait(1.2);
+ await say('S','...');
+ let c=await choose(['Hørte du det?','Han ville bare ha fred.','(Ikke svar)']);
+ if(c===0){await say('D','Hørte du det, Solveig?');await say('S','Hvert ord.')}
+ else if(c===1){await say('D','Han ville bare ha fred.');await say('S','Sånn som oss. Bare at vi har radio.')}
+ await say('S','Jeg har lurt på Arne i seksten år. Og så løser du det første dagen.');
+ await say('S','Gå hjem nå. Det er mørkt snart, og stien er lett å miste. Jeg blir på radioen.');
+ toPal('night',35);towerLamp.intensity=1.6;objective('Gå tilbake til tårnet og klatre opp',TW);stage=7}
+async function finale(){
+ await wait(1.2);
+ await say('S','Er du hjemme?');
+ let c=await choose(['Hjemme.','Jeg er her.','(Ikke svar)']);
+ if(c===0)await say('D','Hjemme.');else if(c===1)await say('D','Jeg er her.');else await say('S','Jeg ser lampa di, så jeg vet du er der.');
+ await say('S','Se nordover. Ser du lyset mitt?');
+ await wait(2);
+ c=await choose(['Jeg ser det.','Det er mindre enn jeg trodde.','(Blink med lampa)']);
+ if(c===0){await say('D','Jeg ser det.');await say('S','Bra. Da er vi to.')}
+ else if(c===1){await say('D','Det er mindre enn jeg trodde.');await say('S','Tolv kilometer gjør det. Det er større herfra.')}
+ else{towerLamp.intensity=0;await wait(.4);towerLamp.intensity=1.6;await wait(.4);towerLamp.intensity=0;await wait(.4);towerLamp.intensity=1.6;await say('S','Ha! Jeg så det. Du blinket.')}
+ await say('S','Takk for i dag. Det er en lang sommer igjen. Jeg tror den blir fin.');
+ await say('S','God natt, Gråfjell. Kvitåsen, over og ut.');
+ sfx.chord();await wait(3);stage=9;ending()}
+
+/* ---------- interactables ---------- */
+const INT=[
+ {p:()=>new V3(TW.x,TY,TW.z),r:5,label:'Klatre opp i tårnet',ok:()=>!P.onTower,go:()=>climb(true)},
+ {p:()=>new V3(TW.x+2.2,TOP,TW.z+2.2),r:1.6,label:'Gå ned',ok:()=>P.onTower&&stage>=1&&stage!==9,go:()=>climb(false)},
+ {p:()=>new V3(CP.x,CY,CP.z),r:3.6,label:'Slukk bålet',ok:()=>stage===2&&!flags.fire,go:()=>{flags.fire=true;fireOn=false;sfx.sizzle();if(flags.note)run(campDone);else run(async()=>{await say('S','Bra. Se deg rundt i leiren.')})}},
+ {p:()=>new V3(tentP.x,tentY,tentP.z),r:3.6,label:'Undersøk teltet',ok:()=>stage===2&&!flags.note,go:()=>run(noteSeq)},
+ {p:()=>new V3(boxP.x,CAY,boxP.z),r:3.2,label:'Åpne blikkboksen',ok:()=>stage===4,go:()=>{tin.rotation.z=.6;sfx.pick();run(boxSeq)}},
+ {p:()=>tapeP,r:3.2,label:'Spill av kassetten',ok:()=>stage===6,go:()=>run(tapeSeq)}
+];
+let curInt=null;
+function updInteract(){curInt=null;if(busy||choiceSt){$('#prompt').style.opacity=0;return}
+ const look=new V3(0,0,-1).applyQuaternion(camera.quaternion);let best=1e9;
+ for(const it of INT){if(!it.ok())continue;const p=it.p();const d=Math.hypot(p.x-P.x,p.z-P.z);if(d>it.r)continue;
+  const v=new V3(p.x-camera.position.x,0,p.z-camera.position.z).normalize();const dot=d<1.8?1:v.x*look.x+v.z*look.z;if(dot<.45&&it.r<5)continue;if(d<best){best=d;curInt=it}}
+ const pr=$('#prompt');if(curInt){pr.innerHTML='<kbd>E</kbd>';pr.append(curInt.label);pr.style.opacity=1}else pr.style.opacity=0}
+let climbing=false;
+async function climb(up){if(climbing)return;climbing=true;fadeTo(true,'');await wait(1);
+ if(up){P.onTower=true;P.x=TW.x+1.6;P.z=TW.z+1.6;P.y=TOP}else{P.onTower=false;P.x=TW.x+4.5;P.z=TW.z+4.5;P.y=H(P.x,P.z)}
+ fadeTo(false);climbing=false;if(up&&stage===7&&!busy){stage=8;run(finale)}}
+
+/* ---------- triggers ---------- */
+function updStory(){if(busy)return;const d=p=>Math.hypot(P.x-p.x,P.z-p.z);
+ if(stage===1&&d(CP)<26)run(campArrive);
+ else if(stage===3&&d(CA)<18)run(cairnArrive);
+ else if(stage===5&&d(HT)<20)run(hutArrive)}
+
+/* ---------- fade/title/end ---------- */
+function fadeTo(on,text=''){const f=$('#fade');f.classList.toggle('on',on);const t=$('#fadeT');t.textContent=text;t.style.opacity=text?1:0}
+async function begin(){audioInit();state='intro';$('#title').hidden=true;
+ const lines=['Du har tatt jobben ingen andre ville ha.','En sommer alene i et brannvakttårn, høyt over skogen i Gråfjell.','Ingen telefon. Ingen naboer. Bare en radio, og en stemme i den andre enden.'];
+ fadeTo(true,'');await wait(1.2);
+ for(const l of lines){fadeTo(true,l);await wait(3.6);$('#fadeT').style.opacity=0;await wait(.9)}
+ setPalNow('day');{const dx=CP.x-TW.x,dz=CP.z-TW.z,l=Math.hypot(dx,dz);P.x=TW.x+dx/l*2.2;P.z=TW.z+dz/l*2.2}Object.assign(P,{y:TOP,onTower:true,yaw:Math.atan2(TW.x-CP.x,TW.z-CP.z)+.35,pitch:-.08});
+ stage=0;flags={};fireOn=true;smokeK=1;hutL.intensity=0;towerLamp.intensity=0;tin.rotation.z=0;$('#objT').textContent='';target=null;
+ state='play';$('#hud').hidden=false;$('#hint').style.opacity=.8;setTimeout(()=>$('#hint').style.opacity=0,30000);
+ fadeTo(false);run(intro)}
+function ending(){state='end';if(document.pointerLockElement)document.exitPointerLock();$('#hud').hidden=true;
+ const mins=Math.max(1,Math.round(playT/60));$('#endT').textContent=`Sommeren er lang, og tårnet står der fortsatt. Du brukte ${mins} minutter på den første dagen. Takk for at du spilte.`;
+ setTimeout(()=>$('#end').hidden=false,800)}
+function skipIntro(){timers.forEach(t=>t.t=Math.min(t.t,.05))}
+$('#fade').addEventListener('click',()=>{if(state==='intro')skipIntro()});
+$('#begin').onclick=begin;
+$('#again').onclick=()=>{$('#end').hidden=true;playT=0;begin()};
+$('#resume').onclick=()=>{lock();unpause()};
+$('#sens').oninput=e=>{sens=+e.target.value;store.sens=sens;save()};
+
+/* ---------- input ---------- */
+let noLock=!('requestPointerLock' in HTMLElement.prototype),lockFails=0;
+function lock(){if(noLock)return;try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+document.addEventListener('pointerlockerror',()=>{if(++lockFails>=3)noLock=true});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&state==='play'&&!mapOpen)pause()});
+function pause(){if(state!=='play')return;paused=true;$('#pause').hidden=false;for(const k in keys)keys[k]=false}
+function unpause(){paused=false;$('#pause').hidden=true}
+let mapOpen=false,mapDrawn=false;
+function toggleMap(){mapOpen=!mapOpen;if(mapOpen&&!mapDrawn){drawMapBase();mapDrawn=true}$('#map').hidden=!mapOpen;if(mapOpen)drawMap()}
+addEventListener('keydown',e=>{
+ if(state==='intro'&&(e.code==='Space'||e.code==='Enter'))skipIntro();
+ if(state!=='play'||paused)return;keys[e.code]=true;
+ if(e.code==='KeyE'&&curInt){const it=curInt;curInt=null;it.go()}
+ if(e.code==='KeyM')toggleMap();
+ if(choiceSt&&/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<choiceSt.n)choiceSt.fin(i)}
+ if(e.code==='Escape'||e.code==='KeyP')pause();
+ if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('mousemove',e=>{if(state!=='play'||paused)return;if(!document.pointerLockElement&&!noLock)return;
+ if(Math.abs(e.movementX)>300||Math.abs(e.movementY)>300)return;
+ const s=.0021*sens;P.yaw-=e.movementX*s;P.pitch=clamp(P.pitch-e.movementY*s,-1.45,1.45)});
+renderer.domElement.addEventListener('mousedown',()=>{if(state==='play'&&!paused&&!document.pointerLockElement)lock()});
+addEventListener('blur',()=>{if(state==='play'&&!noLock)pause()});
+
+/* ---------- compass & map ---------- */
+const cc=$('#comp').getContext('2d');
+const wrap=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
+function drawCompass(){const W=840,Hh=68;cc.clearRect(0,0,W,Hh);const head=-P.yaw,span=1.9;
+ cc.strokeStyle='rgba(255,246,230,.5)';cc.lineWidth=2;cc.beginPath();cc.moveTo(40,52);cc.lineTo(W-40,52);cc.stroke();
+ cc.fillStyle='#fff6e6';cc.textAlign='center';cc.shadowColor='rgba(0,0,0,.6)';cc.shadowBlur=4;
+ for(let i=0;i<24;i++){const b=i/24*Math.PI*2,rel=wrap(b-head);if(Math.abs(rel)>span/2)continue;const x=W/2+rel/span*(W-80);
+  const lab=['N','NØ','Ø','SØ','S','SV','V','NV'][i/3]||'';cc.globalAlpha=1-Math.abs(rel)/(span/2)*.8;
+  if(lab){cc.font=(i%6===0?'700 30px':'600 22px')+' "Alegreya Sans",sans-serif';cc.fillText(lab,x,40)}else{cc.fillRect(x-1,44,2,8)}}
+ if(target){const b=Math.atan2(target.x-P.x,-(target.z-P.z)),rel=wrap(b-head);const x=W/2+clamp(rel/span,-.5,.5)*(W-80);cc.globalAlpha=1;cc.fillStyle='#ffb36b';
+  cc.beginPath();cc.moveTo(x,66);cc.lineTo(x-9,56);cc.lineTo(x+9,56);cc.closePath();cc.fill()}
+ cc.globalAlpha=1;cc.shadowBlur=0}
+function drawMap(){const c=$('#mapc'),x=c.getContext('2d');x.drawImage(mapBase,0,0);
+ if(target){x.strokeStyle='#c2412f';x.lineWidth=3;x.beginPath();x.arc(W2M(target.x),W2M(target.z),22,0,7);x.stroke()}
+ x.save();x.translate(W2M(P.x),W2M(P.z));x.rotate(-P.yaw);x.fillStyle='#c2412f';x.beginPath();x.moveTo(0,-12);x.lineTo(8,9);x.lineTo(0,4);x.lineTo(-8,9);x.closePath();x.fill();x.restore()}
+
+/* ---------- loop ---------- */
+const DBG=/debug/.test(location.search);let TS=1;if(DBG)window.__g={P,INT,keys,get stage(){return stage},get busy(){return busy},get choice(){return !!choiceSt},set ts(v){TS=v},climb};
+const clock=new THREE.Clock();let tAll=0,playT=0,birdT=3,crT=2;
+const sunDir=new V3(),tmpC=new C();
+function applyPal(dt){
+ if(palT<1){palT=Math.min(1,palT+dt/palDur);const k=sm(palT);keysC.forEach(c=>cur[c].copy(from[c]).lerp(to[c],k));keysN.forEach(n=>cur[n]=lerp(from[n],to[n],k))}
+ sunDir.set(Math.cos(cur.az)*Math.cos(cur.elev),Math.sin(cur.elev),Math.sin(cur.az)*Math.cos(cur.elev));
+ skyU.top.value.copy(cur.top);skyU.hor.value.copy(cur.hor);skyU.sunDir.value.copy(sunDir);skyU.sunCol.value.copy(cur.sun);skyU.night.value=cur.star;
+ scene.fog.color.copy(cur.fog);scene.fog.near=cur.fn;scene.fog.far=cur.ff;renderer.setClearColor(cur.fog);
+ sunL.color.copy(cur.light);sunL.intensity=cur.li;sunL.position.copy(camera.position).addScaledVector(sunDir.y<.08?tmpV.copy(sunDir).setY(.12):sunDir,300);sunL.target.position.copy(camera.position);
+ hemi.color.copy(cur.hs);hemi.groundColor.copy(cur.hg);hemi.intensity=cur.hi;
+ ridges.forEach(r=>r.m.material.color.copy(cur.ridge).lerp(cur.hor,r.k));
+ water.material.color.copy(cur.water);stars.material.opacity=cur.star;
+ kvGlow.material.opacity=cur.glow;twGlow.material.opacity=towerLamp.intensity>0?cur.glow*.9:0;hutGlow.material.opacity=flags.lantern?.4+cur.glow*.6:0;
+ if(AC)windG.gain.value=.05+.03*Math.sin(tAll*.21)+.02*Math.sin(tAll*.07)}
+const tmpV=new V3();
+function updWorld(dt){
+ // fire & smoke
+ fire.visible=true;flames.forEach((f,i)=>{f.visible=fireOn;f.scale.set(1,.8+Math.sin(tAll*14+i*2)*.25+Math.random()*.1,1)});
+ fireL.intensity=fireOn?(.8+Math.random()*.4)*(1+cur.glow*1.5):0;
+ if(!fireOn)smokeK=Math.max(0,smokeK-dt*.08);
+ smokeM.forEach(s=>{const u=s.userData;u.t+=dt*.045;if(u.t>1)u.t-=1;const t=u.t;
+  s.position.set(CP.x+Math.sin(t*9+u.t)*1.5+t*t*26,CY+1+t*58,CP.z+t*t*10);s.scale.setScalar(2+t*16);
+  s.material.opacity=smokeK*Math.sin(t*Math.PI)*.5*(fireOn?1:.6);s.material.color.copy(cur.fog).lerp(tmpC.set('#c8c2bc'),.5)});
+ // ambience
+ const dCamp=Math.hypot(P.x-CP.x,P.z-CP.z);if(fireOn&&dCamp<30&&Math.random()<dt*7)sfx.crackle(.15*(1-dCamp/30));
+ birdT-=dt;if(birdT<=0){birdT=3+Math.random()*7;if(cur.star<.3&&!P.onTower)sfx.bird()}
+ crT-=dt;if(crT<=0){crT=.8+Math.random()*1.5;if(cur.star>.3)sfx.cricket()}
+ if(flags.lantern)hutL.intensity=1.2+Math.sin(tAll*7)*.1}
+function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05)*TS;tAll+=dt;
+ if(!paused){for(let i=timers.length-1;i>=0;i--){timers[i].t-=dt;if(timers[i].t<=0){const r=timers[i].r;timers.splice(i,1);r()}}}
+ if(state==='title'){const a=tAll*.03;camera.position.set(TW.x+Math.sin(a)*30,TOP+8,TW.z+Math.cos(a)*30);camera.lookAt(LK.x,waterY+10,LK.z)}
+ $('#lockmsg').style.display=state==='play'&&!paused&&!noLock&&!document.pointerLockElement?'block':'none';
+ if(state==='play'&&!paused){playT+=dt;updPlayer(dt);updStory();updInteract();drawCompass();if(mapOpen)drawMap();
+  if(choiceSt){choiceSt.t-=dt;const b=$('#cbar');if(b)b.style.transform=`scaleX(${Math.max(0,choiceSt.t/choiceSt.max)})`;if(choiceSt.t<=0)choiceSt.fin(-1)}}
+ if(state==='end'){P.pitch=lerp(P.pitch,.35,dt*.3);camera.rotation.set(P.pitch,P.yaw,0)}
+ applyPal(dt);updWorld(dt);
+ sky.position.copy(camera.position);stars.position.copy(camera.position);
+ renderer.render(scene,camera)}
+setPalNow('sunset');frame();
+}
+</script>
+</body>
+</html>
