@@ -132,7 +132,7 @@ let lakeX=0,lakeZ=0,lakeN=0;for(let j=0;j<N;j+=4)for(let i=0;i<N;i+=4)if(IN.w[j*
 const LAKE={x:lakeN?lakeX/lakeN:0,z:lakeN?lakeZ/lakeN:HALF};
 
 /* ---------- renderer ---------- */
-const QUAL={lav:{near:30000,far:14000,sm:1024,pr:1,ft:.5},mid:{near:70000,far:30000,sm:2048,pr:1.25,ft:.8},hoy:{near:120000,far:52000,sm:2048,pr:1.6,ft:1}};
+const QUAL={lav:{near:14000,far:6000,sm:1024,pr:1,ft:.5},mid:{near:30000,far:13000,sm:2048,pr:1.25,ft:.8},hoy:{near:50000,far:22000,sm:2048,pr:1.6,ft:1}};
 let qual=store.q||'hoy';
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,QUAL[qual].pr));renderer.setSize(innerWidth,innerHeight);
@@ -307,48 +307,76 @@ for(let ix=0;ix*9<WS-8;ix++)for(let iz=0;iz*9<WS-8;iz++){const x=-HALF+4+ix*9+(h
  const f=forestF(x,z,h);if(hash(ix*11+3,iz*13+8)>f*.6+.06)continue;if(pathD(x,z)<1.8||Math.hypot(x-TW.x,z-TW.z)<10)continue;
  const b={x,z,y:h,s:.6+hash(ix+5,iz+3)*.8,seed:ix*100003+iz*7+1};BUSH.push(b);bucket(bGrid,30,x,z,b)}
 function trunkMesh(mat,rTop,rBot,seg,cap){const g=new THREE.CylinderGeometry(rTop,rBot,1,seg);g.translate(0,.5,0);const m=new THREE.InstancedMesh(g,mat,cap);m.count=0;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;scene.add(m);return m}
-function cardMesh(map,geo,cap){const [m,d]=cardMat(map);const im=new THREE.InstancedMesh(geo,m,cap);im.customDepthMaterial=d;im.setColorAt(0,new C());im.count=0;im.castShadow=im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im}
 T.bA.repeat.set(1,3);T.bS.repeat.set(1,4);
-const NT={asp:trunkMesh(new THREE.MeshLambertMaterial({map:T.bA}),.14,.27,8,2500),spr:trunkMesh(new THREE.MeshLambertMaterial({map:T.bS}),.08,.38,7,4000),
- aspC:cardMesh(T.aspen,new THREE.PlaneGeometry(1,1),2500*27),
- sprC:cardMesh(T.spruce,(()=>{const g=new THREE.PlaneGeometry(1,1);g.translate(.5,0,0);g.rotateX(-Math.PI/2);return g})(),2600*135),
- bushC:cardMesh(T.bush,new THREE.PlaneGeometry(1,1),3000*6)};
+/* stylised foliage: solid low-poly shapes, colour baked as a gradient (dark inside/below, light at tips/top),
+   normals pointing out from the crown so the light wraps softly around it like a painting */
+const fU={uTime:{value:0}};
+function folMat(far){const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+ m.onBeforeCompile=s=>{s.uniforms.uTime=fU.uTime;s.uniforms.uNear=nearU;
+  s.vertexShader='#undef DOUBLE_SIDED\nuniform float uTime;uniform vec3 uNear;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+  float sw=sin(uTime*1.2+ip.x*.13+ip.z*.11)*.6+sin(uTime*2.1+ip.z*.31+position.y*3.)*.25;
+  transformed.x+=sw*.012*position.y*position.y;transformed.z+=sw*.008*position.y*position.y;
+  ${far?'if(distance(ip.xz,uNear.xy)<uNear.z)transformed=vec3(0.);':''}`);
+  s.fragmentShader='#undef DOUBLE_SIDED\n'+s.fragmentShader};return m}
+function GB(){const p=[],n=[],c=[],ix=[];return{v(x,y,z,nx,ny,nz,col){const l=Math.hypot(nx,ny,nz)||1;p.push(x,y,z);n.push(nx/l,ny/l,nz/l);c.push(col.r,col.g,col.b);return p.length/3-1},t(a,b,d){ix.push(a,b,d)},
+ geo(){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(ix);return g}}}
+const SC={deep:new C('#17332b'),mid:new C('#264f3e'),tip:new C('#3f6e4c'),sun:new C('#6f9257')};
+// spruce in units of tree height: stacked, drooping, jagged skirts
+function spruceGeo(seed,T,M,under,droopK){const r=mul(seed),B=GB(),c=new C();
+ for(let k=0;k<T;k++){const v=k/(T-1),y0=.17+.81*v,rad=(Math.pow(1-v,.9)*.175+.018)*(.9+r()*.2),dr=(.045+.06*(1-v))*(.8+r()*.4)*droopK,rot=r()*6.3;
+  const top=B.v(0,y0+.03,0,0,1,0,c.copy(SC.mid).lerp(SC.deep,.5)),bot=under?B.v(0,y0-dr*.7,0,0,-1,0,SC.deep):-1;const ring=[],n=2*M;
+  for(let j=0;j<n;j++){const a=rot+j/n*Math.PI*2+(r()-.5)*.3,tp=j%2===0,rr=rad*(tp?1:.55)*(.85+r()*.3),y=y0-dr*(rr/rad)*(tp?1:.6);
+   c.copy(tp?SC.tip:SC.mid);if(tp)c.lerp(SC.sun,v*.45+r()*.2);ring.push(B.v(Math.cos(a)*rr,y,Math.sin(a)*rr,Math.cos(a),tp?.7:1.2,Math.sin(a),c))}
+  for(let j=0;j<n;j++){const a=ring[j],b=ring[(j+1)%n];B.t(top,b,a);if(under)B.t(bot,a,b)}}
+ return B.geo()}
+// round leafy clumps (aspen crowns, bushes): noise-displaced spheres, gradient by height
+function clumpGeo(seed,clumps,det,dark,light,y0,y1,cc,gold){const r=mul(seed),B=GB(),q=new V3(),nn=new V3(),c=new C(),gc=new C('#d8c85a');
+ const ico=new THREE.IcosahedronGeometry(1,det).attributes.position;
+ for(const [cx,cy,cz,rad] of clumps){const off=r()*50,g=gold*r(),base=B?0:0;const idx=[];
+  for(let i=0;i<ico.count;i++){q.fromBufferAttribute(ico,i);const d=1+fbm(q.x*1.7+off,q.z*1.7+q.y*1.3,2)*.55;nn.set(cx+q.x*rad*d,cy+q.y*rad*d*.85,cz+q.z*rad*d);
+   const t=clamp((nn.y-y0)/(y1-y0)+q.y*.25,0,1);c.copy(dark).lerp(light,t*t*(3-2*t)).lerp(gc,g*t);
+   idx.push(B.v(nn.x,nn.y,nn.z,(nn.x-cc[0])+q.x*.8,(nn.y-cc[1])+q.y*.8+.25,(nn.z-cc[2])+q.z*.8,c))}
+  for(let i=0;i<idx.length;i+=3)B.t(idx[i],idx[i+1],idx[i+2])}
+ return B.geo()}
+function aspenClumps(r,n,rs){const L=[[0,.93,0,.11*rs]];for(let i=0;i<n;i++){const a=i/n*6.28+r()*.6,d=.06+r()*.07,y=.52+r()*.36;L.push([Math.cos(a)*d,y,Math.sin(a)*d,(.08+r()*.05)*rs])}return L}
+const AD=new C('#3a6128'),AL=new C('#93b84a'),BD=new C('#29451e'),BL=new C('#5f8a3a');
+function instMesh(geo,mat,cap,shadow){const m=new THREE.InstancedMesh(geo,mat,cap);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;m.castShadow=m.receiveShadow=!!shadow;scene.add(m);return m}
+const NV=4,AV=3,BV=3,nearMat=folMat(false),farMatF=folMat(true);
+const NT={asp:trunkMesh(new THREE.MeshLambertMaterial({map:T.bA}),.13,.25,8,3000),spr:null,sprV:[],aspV:[],bushV:[]};
+NT.spr=trunkMesh(new THREE.MeshLambertMaterial({map:T.bS}),.08,.36,7,5000);
+for(let i=0;i<NV;i++)NT.sprV.push(instMesh(spruceGeo(101+i*17,11,9,true,1),nearMat,2200,true));
+for(let i=0;i<AV;i++){const r=mul(301+i*13);NT.aspV.push(instMesh(clumpGeo(311+i,aspenClumps(r,7,1),1,AD,AL,.45,1.02,[0,.75,0],.5),nearMat,1400,true))}
+for(let i=0;i<BV;i++){const r=mul(501+i*7),L=[];for(let k=0;k<4;k++)L.push([(r()-.5)*1.1,.35+r()*.35,(r()-.5)*1.1,.45+r()*.3]);NT.bushV.push(instMesh(clumpGeo(511+i,L,1,BD,BL,0,1.1,[0,.2,0],.15),nearMat,3500,true))}
 const flowerM=(()=>{const m=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045,0),new THREE.MeshBasicMaterial(),9000);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;scene.add(m);return m})();
 const reedM=(()=>{const g=new THREE.CylinderGeometry(.008,.02,1,4);g.translate(0,.5,0);const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial(),14000);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;scene.add(m);return m})();
-const TINT_A=['#ffffff','#e8f0c8','#d4e6b0','#fff2b8','#c6dca8'].map(c=>new C(c)),TINT_S=['#ffffff','#dfe8d8','#cbdcc8'].map(c=>new C(c)),TINT_B=['#ffffff','#e0ecc4','#f4f0c0'].map(c=>new C(c));
 const FLW=['#f2d64a','#fff6e0','#e8c23a','#c9a2e8','#f4f4f0'].map(c=>new C(c)),REED=['#7a8a3a','#9a9a48','#5f7a34'].map(c=>new C(c));
-const NEAR_R=125,nearU={value:new THREE.Vector3(1e9,1e9,NEAR_R)};let nearCX=1e9,nearCZ=1e9;
+const tintOf=t=>new C().setScalar(.88+((t.seed*2654435761>>>0)%1000)/1000*.24);
+TREES.forEach(t=>t.tint=tintOf(t));
+const NEAR_R=170,nearU={value:new THREE.Vector3(1e9,1e9,NEAR_R)};let nearCX=1e9,nearCZ=1e9;
 function put(m,i,c){m.setMatrixAt(i,dummy.matrix);if(c)m.setColorAt(i,c)}
+function setTree(t){if(t.aspen){dummy.scale.set(t.h*t.s,t.h,t.h*t.s)}else{const w=t.h*.92*t.s;dummy.scale.set(w,t.h,w)}dummy.position.set(t.x,t.y-.25,t.z);dummy.rotation.set(0,(t.seed%628)/100,0);dummy.updateMatrix()}
 function rebuildNear(cx,cz){nearCX=cx;nearCZ=cz;nearU.value.set(cx,cz,NEAR_R);
- let na=0,ns=0,nac=0,nsc=0,nb=0,nf=0,nr=0;const capS=NT.sprC.instanceMatrix.count,capA=NT.aspC.instanceMatrix.count;
- around(tGrid,TG,cx,cz,NEAR_R,t=>{const r=mul(t.seed);
-  if(t.aspen){if(na>=2500||nac+27>capA)return;dummy.rotation.set((r()-.5)*.06,r()*6,(r()-.5)*.06);dummy.position.set(t.x,t.y-.4,t.z);const w=.85+r()*.4;dummy.scale.set(w,t.h*1.02,w);dummy.updateMatrix();put(NT.asp,na++);
-   const n=16+(r()*8|0);for(let i=0;i<n;i++){const v=r(),y=t.y+t.h*(.48+v*.56),rr=(1.2+2.4*Math.sin(Math.PI*(.15+v*.8)))*t.s*Math.sqrt(r()),a=r()*Math.PI*2;
-    dummy.position.set(t.x+Math.cos(a)*rr,y,t.z+Math.sin(a)*rr);dummy.rotation.set(r()*6.3,r()*6.3,r()*6.3);dummy.scale.setScalar((2.4+r()*1.6)*t.s);dummy.updateMatrix();put(NT.aspC,nac++,TINT_A[(r()*5)|0])}
-   for(let i=0;i<3;i++){const a=r()*6.3;dummy.position.set(t.x+Math.cos(a)*.9,t.y+t.h*(.25+r()*.2),t.z+Math.sin(a)*.9);dummy.rotation.set(r()*6.3,r()*6.3,r()*6.3);dummy.scale.setScalar(1.2+r()*.6);dummy.updateMatrix();put(NT.aspC,nac++,TINT_A[i])}}
-  else{if(ns>=2600||nsc+135>capS)return;dummy.rotation.set((r()-.5)*.04,r()*6,(r()-.5)*.04);dummy.position.set(t.x,t.y-.4,t.z);const w=1+r()*.5;dummy.scale.set(w,t.h*.92,w);dummy.updateMatrix();put(NT.spr,ns++);
-   const tiers=14+(r()*3|0);dummy.rotation.order='YZX';
-   for(let k=0;k<tiers;k++){const v=k/(tiers-1),y=t.y+t.h*(.07+.91*v),len=(Math.pow(1-v,1.05)*t.h*.16+.4)*t.s,n=v>.85?5:8,off=r()*6.3;
-    for(let i=0;i<n;i++){dummy.position.set(t.x,y+(r()-.5)*.4,t.z);dummy.rotation.set((r()-.5)*.5,off+i/n*Math.PI*2+(r()-.5)*.3,-(.35+v*.2+r()*.15));const l=len*(.8+r()*.4);dummy.scale.set(l,1,l*.62);dummy.updateMatrix();put(NT.sprC,nsc++,TINT_S[i%3])}}
-   dummy.rotation.order='XYZ'}});
- around(bGrid,30,cx,cz,95,b=>{if(nb+6>NT.bushC.instanceMatrix.count)return;const r=mul(b.seed),s=b.s;
-  for(let i=0;i<6;i++){dummy.position.set(b.x+(r()-.5)*1.4*s,b.y+.45*s+r()*.7*s,b.z+(r()-.5)*1.4*s);dummy.rotation.set(r()*6.3,r()*6.3,r()*6.3);dummy.scale.setScalar((1.2+r()*.8)*s);dummy.updateMatrix();put(NT.bushC,nb++,TINT_B[i%3])}});
+ let na=0,ns=0,nf=0,nr=0;const cS=NT.sprV.map(()=>0),cA=NT.aspV.map(()=>0),cB=NT.bushV.map(()=>0);
+ around(tGrid,TG,cx,cz,NEAR_R,t=>{const v=t.seed%(t.aspen?AV:NV),M=t.aspen?NT.aspV[v]:NT.sprV[v],cnt=t.aspen?cA:cS;if(cnt[v]>=M.instanceMatrix.count)return;
+  setTree(t);put(M,cnt[v]++,t.tint);
+  const r=mul(t.seed+1);dummy.rotation.set((r()-.5)*.05,r()*6,(r()-.5)*.05);
+  if(t.aspen){if(na>=3000)return;dummy.position.set(t.x,t.y-.4,t.z);const w=.85+r()*.4;dummy.scale.set(w,t.h*.86,w);dummy.updateMatrix();put(NT.asp,na++)}
+  else{if(ns>=5000)return;dummy.position.set(t.x,t.y-.4,t.z);const w=1+r()*.4;dummy.scale.set(w,t.h*.9,w);dummy.updateMatrix();put(NT.spr,ns++)}});
+ around(bGrid,30,cx,cz,110,b=>{const v=b.seed%BV,M=NT.bushV[v];if(cB[v]>=M.instanceMatrix.count)return;dummy.position.set(b.x,b.y-.15,b.z);dummy.rotation.set(0,b.seed%6,0);dummy.scale.setScalar(b.s);dummy.updateMatrix();put(M,cB[v]++,TINT1)});
  const FC=8;for(let a=Math.floor((cx-75)/FC);a<=Math.floor((cx+75)/FC);a++)for(let b=Math.floor((cz-75)/FC);b<=Math.floor((cz+75)/FC);b++){
   const x0=a*FC,z0=b*FC;if((x0-cx)**2+(z0-cz)**2>75*75||!inArea(x0,z0))continue;const r=mul(a*92821+b*68917+5),h0=H(x0+4,z0+4);
   if(h0>-1.2&&h0<1.2)for(let i=0;i<34&&nr<14000;i++){const x=x0+r()*FC,z=z0+r()*FC,h=H(x,z);if(h<-1||h>.7||r()<.25)continue;dummy.position.set(x,Math.min(h,0)-.1,z);dummy.rotation.set((r()-.5)*.3,0,(r()-.5)*.3);dummy.scale.set(1,1.1+r()*1.4,1);dummy.updateMatrix();put(reedM,nr++,REED[i%3])}
   if(h0>2.5){const f=forestF(x0+4,z0+4,h0);if(f<.35)for(let i=0,n=(1-f)*14|0;i<n&&nf<9000;i++){const x=x0+r()*FC,z=z0+r()*FC;if(pathD(x,z)<1.2)continue;dummy.position.set(x,H(x,z)+.28+r()*.35,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(.7+r()*.8);dummy.updateMatrix();put(flowerM,nf++,FLW[i%11===0?3:i%7===0?4:i%3===0?1:i%2?0:2])}}}
- for(const [m,n] of [[NT.asp,na],[NT.spr,ns],[NT.aspC,nac],[NT.sprC,nsc],[NT.bushC,nb],[flowerM,nf],[reedM,nr]]){m.count=n;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}}
-// low-poly stand-ins, hidden inside the detailed circle
-function farMat(){const m=new THREE.MeshLambertMaterial();m.onBeforeCompile=s=>{s.uniforms.uNear=nearU;
- s.vertexShader='uniform vec3 uNear;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvec2 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;if(distance(ip,uNear.xy)<uNear.z)transformed=vec3(0.);')};return m}
+ const all=[[NT.asp,na],[NT.spr,ns],[flowerM,nf],[reedM,nr]];NT.sprV.forEach((m,i)=>all.push([m,cS[i]]));NT.aspV.forEach((m,i)=>all.push([m,cA[i]]));NT.bushV.forEach((m,i)=>all.push([m,cB[i]]));
+ for(const [m,n] of all){m.count=n;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}}
+const TINT1=new C(1,1,1);
+// far: the same trees as simpler versions of the same shapes, hidden inside the detailed circle
 const farTrees=(()=>{const order=TREES.map((t,i)=>i);for(let i=order.length-1;i>0;i--){const j=(R()*(i+1))|0;[order[i],order[j]]=[order[j],order[i]]}
  const sp=order.filter(i=>!TREES[i].aspen),as=order.filter(i=>TREES[i].aspen);
- const gS=new THREE.ConeGeometry(1,1,7,1,true);gS.translate(0,.5,0);const gA=new THREE.IcosahedronGeometry(1,0);
- const mS=new THREE.InstancedMesh(gS,farMat(),sp.length),mA=new THREE.InstancedMesh(gA,farMat(),as.length);
- const cS=['#26442f','#2e4c34','#355a3a','#22402c'].map(c=>new C(c)),cA=['#557f36','#5e8a3c','#4b7432','#6a9040'].map(c=>new C(c));
- dummy.rotation.set(0,0,0);
- sp.forEach((ti,i)=>{const t=TREES[ti];dummy.position.set(t.x,t.y+t.h*.06,t.z);dummy.scale.set(t.h*.17*t.s,t.h*.94,t.h*.17*t.s);dummy.updateMatrix();mS.setMatrixAt(i,dummy.matrix);mS.setColorAt(i,cS[i%4])});
- as.forEach((ti,i)=>{const t=TREES[ti];dummy.position.set(t.x,t.y+t.h*.72,t.z);dummy.rotation.set(0,i,0);dummy.scale.set(3.2*t.s,t.h*.34,3.2*t.s);dummy.updateMatrix();mA.setMatrixAt(i,dummy.matrix);mA.setColorAt(i,cA[i%4])});
+ const mS=new THREE.InstancedMesh(spruceGeo(101,4,4,false,2.6),farMatF,sp.length),mA=new THREE.InstancedMesh(clumpGeo(311,aspenClumps(mul(7),2,1.25),0,AD,AL,.45,1.02,[0,.75,0],.5),farMatF,as.length);
+ sp.forEach((ti,i)=>{const t=TREES[ti];setTree(t);mS.setMatrixAt(i,dummy.matrix);mS.setColorAt(i,t.tint)});
+ as.forEach((ti,i)=>{const t=TREES[ti];setTree(t);mA.setMatrixAt(i,dummy.matrix);mA.setColorAt(i,t.tint)});
  dummy.rotation.set(0,0,0);scene.add(mS,mA);return [mS,mA]})();
 // forest on the 14 km surroundings: sparse tree clumps
 {const g=new THREE.ConeGeometry(1,1,6,1,true);g.translate(0,.5,0);const list=[];
@@ -390,18 +418,20 @@ const farTrees=(()=>{const order=TREES.map((t,i)=>i);for(let i=order.length-1;i>
 
 /* ---------- grass (GPU, wraps around the player) ---------- */
 const gU={uTime:{value:0},uCam:{value:new THREE.Vector2()},uPlayer:{value:new THREE.Vector2()},hm:{value:hmTex},
- uBase:{value:new C('#2b4718')},uTipG:{value:new C('#93c443')},uTipY:{value:new C('#dcc45a')}};
+ uBase:{value:new C('#34501d')},uTipG:{value:new C('#9cbf55')},uTipY:{value:new C('#d2bf66')}};
 function grassMesh(maxN,patch,fadeR,inner,scale,width){
- const base=new THREE.BufferGeometry();const ys=[0,0,.38,.38,.72,.72,1],xs=[-.5,.5,-.42,.42,-.26,.26,0];
- base.setAttribute('position',new THREE.Float32BufferAttribute(xs.flatMap((x,i)=>[x,ys[i],0]),3));
- base.setAttribute('normal',new THREE.Float32BufferAttribute(new Array(21).fill(0).map((_,i)=>i%3===1?1:0),3));
- base.setIndex([0,1,2,1,3,2,2,3,4,3,5,4,4,5,6]);
- const g=new THREE.InstancedBufferGeometry();g.index=base.index;g.attributes.position=base.attributes.position;g.attributes.normal=base.attributes.normal;
+ // a tuft: 4 broad blades fanning out from one root
+ const base=new THREE.BufferGeometry(),ys=[0,0,.38,.38,.72,.72,1],xs=[-.5,.5,-.44,.44,-.28,.28,0],P=[],Nn=[],Ln=[],I=[];
+ for(let b=0;b<4;b++){const ph=b*1.7+.4,ox=Math.cos(ph*1.3)*.55,oz=Math.sin(ph*1.3)*.55,ca=Math.cos(ph+1.57),sa=Math.sin(ph+1.57),lean=.25+b*.13,o=P.length/3;
+  ys.forEach((y,i)=>{const w=xs[i]*(1-b*.08);P.push(ox+ca*w,y,oz+sa*w);Nn.push(0,1,0);Ln.push(Math.cos(ph)*lean*y*y,Math.sin(ph)*lean*y*y)});
+  [0,1,2,1,3,2,2,3,4,3,5,4,4,5,6].forEach(k=>I.push(o+k))}
+ base.setAttribute('position',new THREE.Float32BufferAttribute(P,3));base.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));base.setAttribute('aLean',new THREE.Float32BufferAttribute(Ln,2));base.setIndex(I);
+ const g=new THREE.InstancedBufferGeometry();g.index=base.index;g.attributes.position=base.attributes.position;g.attributes.normal=base.attributes.normal;g.attributes.aLean=base.attributes.aLean;
  const off=new Float32Array(maxN*4);for(let i=0;i<maxN;i++){off[i*4]=Math.random()*patch;off[i*4+1]=Math.random()*patch;off[i*4+2]=Math.random()*6.283;off[i*4+3]=Math.random()}
  g.setAttribute('aOff',new THREE.InstancedBufferAttribute(off,4));g.instanceCount=maxN;
  const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
  m.onBeforeCompile=s=>{Object.assign(s.uniforms,gU,{uPatch:{value:patch},uFade:{value:fadeR},uInner:{value:inner},uScale:{value:scale},uWidth:{value:width}});
-  const head=`uniform float uTime,uPatch,uFade,uInner,uScale,uWidth;uniform vec2 uCam,uPlayer;uniform sampler2D hm;attribute vec4 aOff;varying float vT,vDry,vR;
+  const head=`uniform float uTime,uPatch,uFade,uInner,uScale,uWidth;uniform vec2 uCam,uPlayer;uniform sampler2D hm;attribute vec4 aOff;attribute vec2 aLean;varying float vT,vDry,vR;
   float dec(vec4 t){return (t.r*65280.+t.g*255.)/65535.*${HRNG.toFixed(1)}+${HMIN.toFixed(1)};}
   float hAt(vec2 xz,out vec2 bd){vec2 uv=clamp((xz+${HALF.toFixed(1)})/${IN.st.toFixed(6)},0.,${(N-1.001).toFixed(3)});vec2 i0=floor(uv),f=fract(uv);float NN=${N}.0;
    vec4 a=texture2D(hm,(i0+vec2(.5,.5))/NN),b=texture2D(hm,(i0+vec2(1.5,.5))/NN),c=texture2D(hm,(i0+vec2(.5,1.5))/NN),d=texture2D(hm,(i0+vec2(1.5,1.5))/NN);
@@ -418,14 +448,13 @@ function grassMesh(maxN,patch,fadeR,inner,scale,width){
    float w=sin(uTime*1.6+wp.x*.11+wp.y*.08)*.55+sin(uTime*2.9+wp.x*.33-wp.y*.21)*.22+.32;
    vec2 bend=vec2(w*.55,w*.22)*t*t*hgt+vec2(dir.y,-dir.x)*.22*t*t*hgt*(fract(r*3.7)-.5)*2.;
    vec2 aw=wp-uPlayer;float pd=length(aw);if(pd<1.3&&pd>.001)bend+=aw/pd*(1.3-pd)*t*.9;
-   float wd=position.x*uWidth;
-   vec3 transformed=vec3(wp.x+dir.x*wd+bend.x,gh-.06+t*hgt,wp.y+dir.y*wd+bend.y);
+   float ca=cos(aOff.z),sa=sin(aOff.z);vec2 lp=vec2(ca*position.x-sa*position.z,sa*position.x+ca*position.z)*uWidth*(.8+.5*fract(r*5.1));\n   vec2 ln=vec2(ca*aLean.x-sa*aLean.y,sa*aLean.x+ca*aLean.y)*hgt;\n   vec3 transformed=vec3(wp.x+lp.x+ln.x+bend.x,gh-.06+t*hgt,wp.y+lp.y+ln.y+bend.y);
    if(hgt<.02)transformed.y-=60.;
    vT=t;vDry=bd.y;vR=r;`);
   s.fragmentShader='#undef DOUBLE_SIDED\nuniform vec3 uBase,uTipG,uTipY;varying float vT,vDry,vR;\n'+s.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );',
-   `vec3 tip=mix(uTipG,uTipY,smoothstep(.35,.85,vDry+(vR-.5)*.5));vec3 gc=mix(uBase,tip,smoothstep(0.,1.,vT));gc*=.82+.36*fract(vR*13.7);vec4 diffuseColor=vec4(gc,opacity);`)};
+   `vec3 tip=mix(uTipG,uTipY,smoothstep(.5,1.15,vDry+(vR-.5)*.6));vec3 gc=mix(uBase,tip,smoothstep(.05,.95,vT));gc*=.92+.16*fract(vR*13.7);vec4 diffuseColor=vec4(gc,opacity);`)};
  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.receiveShadow=true;scene.add(mesh);return mesh}
-const grassNear=grassMesh(QUAL.hoy.near,56,27,0,.8,.11),grassFar=grassMesh(QUAL.hoy.far,170,82,22,1.15,.22);
+const grassNear=grassMesh(QUAL.hoy.near,56,27,0,.75,.13),grassFar=grassMesh(QUAL.hoy.far,170,82,22,1.05,.26);
 function applyQual(){const q=QUAL[qual];farTrees.forEach(m=>m.count=Math.floor(m.instanceMatrix.count*q.ft));grassNear.geometry.instanceCount=q.near;grassFar.geometry.instanceCount=q.far;renderer.setPixelRatio(Math.min(devicePixelRatio,q.pr));
  if(sun.shadow.mapSize.x!==q.sm){sun.shadow.mapSize.set(q.sm,q.sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
  document.querySelectorAll('#quals .pill').forEach(b=>b.classList.toggle('on',b.dataset.q===qual))}
@@ -589,7 +618,7 @@ function updShafts(){const a=tv.clone(),camV=new V3(),side=new V3(),nrm=new V3()
 function updMotes(dt){const p=motes.geometry.attributes.position,o=motes.userData.o;
  for(let i=0;i<o.length;i++){const q=o[i];q[3]+=dt*.4;const x=P.x-15+((q[0]+Math.sin(q[3])*1.2-P.x+15)%30+30)%30,z=P.z-15+((q[2]+Math.cos(q[3]*.8)*1.2-P.z+15)%30+30)%30;
   p.setXYZ(i,x,P.y+.3+q[1]+Math.sin(q[3]*1.3)*.4,z)}p.needsUpdate=true;motes.material.opacity=cur.star>.5?.9:.55*(cur.rays+.2)}
-function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math.min(raw,.05);tAll+=dt;gU.uTime.value=tAll;
+function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math.min(raw,.05);tAll+=dt;gU.uTime.value=tAll;fU.uTime.value=tAll;
  if(state==='title'){const a=tAll*.03;const x=TW.x+Math.sin(a)*32,z=TW.z+Math.cos(a)*32;camera.position.set(x,H(x,z)+EYE,z);camera.lookAt(TW.x,TY+11,TW.z);P.x=x;P.z=z;P.y=H(x,z)}
  if(Math.hypot(P.x-nearCX,P.z-nearCZ)>25)rebuildNear(P.x,P.z);
  if(state==='play'&&!paused){updPlayer(dt);updInteract();if(mapOpen)drawMap();
