@@ -66,8 +66,8 @@ kbd{display:inline-block;border:1.5px solid currentColor;border-radius:5px;paddi
   <h1>Utkikken</h1>
   <p>Hurdal, nordenden av Hurdalsjøen</p>
   <button class="btn" id="begin" disabled>Gå inn i skogen</button>
-  <small><span id="touch">Krever mus og tastatur.</span>Ingen oppdrag. Bare gå. Alt er i ekte målestokk og bygd på ekte kartdata: terreng, vann, stier, veier, hus, jorder, myr og skogtyper fra Kartverket og NIBIO. 2,8 × 2,8 km å gå på, du er 1,8 m høy og går i vanlig gangfart. Skru gjerne på lyden.</small>
-  <small class="credit">Høydedata, vann, stier og bygninger © Kartverket · Arealtyper og treslag © NIBIO AR5 (CC BY 4.0)</small>
+  <small><span id="touch">Krever mus og tastatur.</span>Ingen oppdrag. Bare gå. Alt er i ekte målestokk og bygd på ekte kartdata: terreng, vann, stier, jorder, myr og skogtyper fra Kartverket og NIBIO. 2,8 × 2,8 km å gå på, du er 1,8 m høy og går i vanlig gangfart. Skru gjerne på lyden.</small>
+  <small class="credit">Høydedata, vann og stier © Kartverket · Arealtyper og treslag © NIBIO AR5 (CC BY 4.0)</small>
 </div>
 
 <div id="pause" class="ov" hidden>
@@ -309,9 +309,9 @@ for(const G of [IN,OUT]){const S=G.s,g=gridGeo(G,k=>S[k]>-900?S[k]:0,(a,b,c,d,po
 /* ---------- colliders ---------- */
 const cgrid=new Map();const addSolid=(x,z,r)=>{const k=Math.floor(x/6)+','+Math.floor(z/6);if(!cgrid.has(k))cgrid.set(k,[]);cgrid.get(k).push({x,z,r})};
 function near(x,z,r){const gx=Math.floor(x/6),gz=Math.floor(z/6);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=cgrid.get((gx+a)+','+(gz+b));if(c)for(const s of c)if((x-s.x)**2+(z-s.z)**2<(s.r+r)**2)return true}return false}
-// bridges: where a road crosses water you walk on the deck
-function onBridge(x,z){return lineAt(x,z)===3&&pathD(x,z)<3.2&&surfAt(x,z)>-900}
-function groundY(x,z){const h=H(x,z);if(onBridge(x,z))return Math.max(h,surfAt(x,z)+.7);return h}
+// footbridges: where a path or track crosses water you walk on the planks
+function onBridge(x,z){const l=lineAt(x,z);return l>0&&pathD(x,z)<LW[l]+1.2&&surfAt(x,z)>-900}
+function groundY(x,z){const h=H(x,z);if(onBridge(x,z))return Math.max(h,surfAt(x,z)+.6);return h}
 function blocked(x,z){if(!inArea(x,z)||near(x,z,.3)||inBuilding(x,z,.3))return true;if(onBridge(x,z))return false;const s=surfAt(x,z);return s>-900&&H(x,z)<s-.6}
 
 /* ---------- tower ---------- */
@@ -350,63 +350,132 @@ const bucket=(map,cs,x,z,v)=>{const k=Math.floor(x/cs)+','+Math.floor(z/cs);if(!
 function around(map,cs,x,z,r,fn){for(let a=Math.floor((x-r)/cs);a<=Math.floor((x+r)/cs);a++)for(let b=Math.floor((z-r)/cs);b<=Math.floor((z+r)/cs);b++){const c=map.get(a+','+b);if(c)for(const v of c)if((v.x-x)**2+(v.z-z)**2<r*r)fn(v)}}
 const TREES=[],tGrid=new Map(),TG=40,SP=5.6;
 // tree density and species from AR5 (land type + treslag)
-function treeRule(L){if(L.c===4){if(L.t===1)return[.93,.06,1];if(L.t===2)return[.86,.85,1];if(L.t===3)return[.9,.45,1];return[.1,.45,.45]}
- if(L.c===5)return[.14,.15,.5];if(L.c===6)return[.2,.35,.9];if(L.c===8)return[.05,.7,.9];if(L.c===3||L.c===2)return[.025,.6,1];return null}
-const freeSpot=(x,z,pad)=>surfAt(x,z)<-900&&!onPath(x,z,pad)&&!inBuilding(x,z,pad+1)&&Math.hypot(x-TW.x,z-TW.z)>(land(x,z).c===6?40:28);
+// [density, broadleaf share, size, pine share of conifers, birch share of broadleaf]
+function treeRule(L){if(L.c===4){if(L.t===1)return[.93,.06,1,.22,.6];if(L.t===2)return[.86,.85,1,.2,.62];if(L.t===3)return[.9,.45,1,.25,.65];return[.1,.45,.45,.3,.7]}
+ if(L.c===5)return[.14,.3,.5,.8,.92];if(L.c===6)return[.2,.35,.9,.55,.7];if(L.c===3||L.c===2)return[.025,.6,1,.2,.7];return null}
+// kinds: 0 spruce (gran), 1 aspen (osp), 2 birch (bjørk), 3 pine (furu)
+const freeSpot=(x,z,pad)=>surfAt(x,z)<-900&&!onPath(x,z,pad)&&Math.hypot(x-TW.x,z-TW.z)>(land(x,z).c===6?40:28);
 for(let ix=0;ix*SP<WS-8;ix++)for(let iz=0;iz*SP<WS-8;iz++){
  const x=-HALF+4+ix*SP+(hash(ix*7+1,iz*3)-.5)*SP*.85,z=-HALF+4+iz*SP+(hash(ix*5+2,iz*11+9)-.5)*SP*.85;
  const rule=treeRule(land(x,z));if(!rule)continue;const r=hash(ix*13+7,iz*17+3);if(r>rule[0])continue;
  if(!freeSpot(x,z,1.2))continue;const h=H(x,z);if(slope(x,z)>1.1&&r>.3)continue;
- const r2=hash(ix*31+5,iz*29+1),aspen=hash(ix*3+11,iz*7+2)<rule[1],sc=rule[2]*(rule[2]<1?.7+r2*.6:1);
- const t={x,z,y:h,aspen,h:(aspen?12+r2*8:14+r2*12)*sc,s:.85+hash(ix+77,iz+13)*.35,seed:TREES.length*7919+13};
- TREES.push(t);bucket(tGrid,TG,x,z,t);addSolid(x,z,(aspen?.24:.36)*Math.max(sc,.6))}
+ const r2=hash(ix*31+5,iz*29+1),aspen=hash(ix*3+11,iz*7+2)<rule[1],sc=rule[2]*(rule[2]<1?.7+r2*.6:1),r3=hash(ix*17+3,iz*23+5);
+ // pine on dry ground: slopes, ridges and bog; birch dominates the broadleaf
+ const pf=clamp(rule[3]*.7+Math.min(slope(x,z),1)*.25+clamp((h-150)/250,0,.3),0,.9);
+ const k=aspen?(r3<rule[4]?2:1):(r3<pf?3:0);
+ const t={x,z,y:h,aspen,k,h:(k===0?14+r2*12:k===3?13+r2*10:k===1?12+r2*8:10+r2*8)*sc,s:.85+hash(ix+77,iz+13)*.35,seed:TREES.length*7919+13};
+ TREES.push(t);bucket(tGrid,TG,x,z,t);addSolid(x,z,(aspen?.22:k===3?.3:.36)*Math.max(sc,.6))}
 const BUSH=[],bGrid=new Map();
-function bushP(L){if(L.c===4)return L.t===0?.6:L.t===2?.5:.3;if(L.c===5||L.c===6)return .3;if(L.c===8)return .08;if(L.c===3||L.c===2)return .04;return 0}
+function bushP(L){if(L.c===4)return L.t===0?.6:L.t===2?.5:.35;if(L.c===5||L.c===6)return .38;if(L.c===3||L.c===2)return .04;return 0}
+const junP=L=>L.c===6?.55:L.c===5?.45:L.c===4?(L.t===1?.45:L.t===3?.25:L.t===0?.2:.05):.1;
 for(let ix=0;ix*8<WS-8;ix++)for(let iz=0;iz*8<WS-8;iz++){const x=-HALF+4+ix*8+(hash(ix*3,iz*7+5)-.5)*7,z=-HALF+4+iz*8+(hash(ix*9+4,iz*5)-.5)*7;
  if(hash(ix*11+3,iz*13+8)>bushP(land(x,z)))continue;if(!freeSpot(x,z,.8))continue;
- const b={x,z,y:H(x,z),s:.6+hash(ix+5,iz+3)*.8,seed:ix*100003+iz*7+1};BUSH.push(b);bucket(bGrid,30,x,z,b)}
+ const L=land(x,z),j=hash(ix*7+2,iz*19+4)<junP(L);const b={x,z,y:H(x,z),j,s:j?.8+hash(ix+5,iz+3)*.9:.6+hash(ix+5,iz+3)*.8,seed:ix*100003+iz*7+1};if(j)addSolid(x,z,.3*b.s);BUSH.push(b);bucket(bGrid,30,x,z,b)}
 function trunkMesh(mat,rTop,rBot,seg,cap){const g=new THREE.CylinderGeometry(rTop,rBot,1,seg);g.translate(0,.5,0);const m=new THREE.InstancedMesh(g,mat,cap);m.count=0;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;scene.add(m);return m}
 T.bA.repeat.set(1,3);T.bS.repeat.set(1,4);
 /* stylised foliage: solid low-poly shapes, colour baked as a gradient (dark inside/below, light at tips/top),
    normals pointing out from the crown so the light wraps softly around it like a painting */
 const fU={uTime:{value:0}};
-function folMat(far){const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+function folMat(far,map,range){const m=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,map:map||null,alphaTest:map?.42:0});
  m.onBeforeCompile=s=>{s.uniforms.uTime=fU.uTime;s.uniforms.uNear=nearU;
   s.vertexShader='#undef DOUBLE_SIDED\nuniform float uTime;uniform vec3 uNear;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
   vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
   float sw=sin(uTime*1.2+ip.x*.13+ip.z*.11)*.6+sin(uTime*2.1+ip.z*.31+position.y*3.)*.25;
   transformed.x+=sw*.012*position.y*position.y;transformed.z+=sw*.008*position.y*position.y;
-  ${far?'if(distance(ip.xz,uNear.xy)<uNear.z)transformed=vec3(0.);':''}`);
-  s.fragmentShader='#undef DOUBLE_SIDED\n'+s.fragmentShader};return m}
-function GB(){const p=[],n=[],c=[],ix=[];return{v(x,y,z,nx,ny,nz,col){const l=Math.hypot(nx,ny,nz)||1;p.push(x,y,z);n.push(nx/l,ny/l,nz/l);c.push(col.r,col.g,col.b);return p.length/3-1},t(a,b,d){ix.push(a,b,d)},
- geo(){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(ix);return g}}}
+  ${far?'if(distance(ip.xz,uNear.xy)<uNear.z)transformed=vec3(0.);':''}${range?'if(distance(ip.xz,uNear.xy)>'+range.toFixed(1)+')transformed=vec3(0.);':''}`);
+  s.fragmentShader='#undef DOUBLE_SIDED\n'+s.fragmentShader};
+ // each variant needs its own program (three.js keys programs by the onBeforeCompile source)
+ m.customProgramCacheKey=()=>'fol'+(far?1:0)+'-'+(range||0)+'-'+(map?1:0);return m}
+function GB(){const p=[],n=[],c=[],uv=[],ix=[];return{v(x,y,z,nx,ny,nz,col,u=0,w=0){const l=Math.hypot(nx,ny,nz)||1;p.push(x,y,z);n.push(nx/l,ny/l,nz/l);c.push(col.r,col.g,col.b);uv.push(u,w);return p.length/3-1},t(a,b,d){ix.push(a,b,d)},
+ // a flat card from base o along unit direction d, side vector s (both halves), shaded with crown normal nn
+ card(o,d,s,len,wid,nn,col){const q=[[0,-1],[0,1],[1,1],[1,-1]].map(([u,w])=>this.v(o.x+d.x*len*u+s.x*wid*w*.5,o.y+d.y*len*u+s.y*wid*w*.5,o.z+d.z*len*u+s.z*wid*w*.5,nn.x,nn.y,nn.z,col,u,(w+1)/2));this.t(q[0],q[1],q[2]);this.t(q[0],q[2],q[3])},
+ quad(P,U,nn,cl){const q=P.map((p,i)=>this.v(p[0],p[1],p[2],nn.x,nn.y,nn.z,cl[i],U[i][0],U[i][1]));this.t(q[0],q[1],q[2]);this.t(q[0],q[2],q[3])},
+ prism(r0,r1,y0,y1,seg,col){const a=[],b=[];for(let i=0;i<seg;i++){const t=i/seg*6.283,cx=Math.cos(t),sz=Math.sin(t);a.push(this.v(cx*r0,y0,sz*r0,cx,0,sz,col));b.push(this.v(cx*r1,y1,sz*r1,cx,0,sz,col))}
+  for(let i=0;i<seg;i++){const j=(i+1)%seg;this.t(a[i],b[j],a[j]);this.t(a[i],b[i],b[j])}},
+ geo(){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ix);return g}}}
+// greyscale sprays (the vertex colour gives the hue, the alpha cuts the outline): a needle twig and a leafy twig
+function sprayTex(leaf,round){const [c,x]=cv(256,256);x.scale(2,2);x.lineCap='round';const segs=[[4,64,124,leaf?74:68,3]];
+ for(let i=0;i<(leaf?6:7);i++){const t=.08+i*(leaf?.14:.125),px=4+t*118,py=64+t*(leaf?10:5),s=i%2?1:-1,l=(leaf?34:30)*(1-t*.45)+8;segs.push([px,py,px+l*.75,py+s*l*.75,1.6])}
+ for(const [a,b,e,f,w] of segs){x.strokeStyle='#6e6e6e';x.lineWidth=w;x.beginPath();x.moveTo(a,b);x.lineTo(e,f);x.stroke();
+  const ang=Math.atan2(f-b,e-a),L=Math.hypot(e-a,f-b),n=leaf?Math.max(2,L/9):L/2.1;
+  for(let k=0;k<n;k++){const t=(k+.5)/n,px=a+(e-a)*t,py=b+(f-b)*t,g=150+R()*105|0;x.fillStyle=x.strokeStyle=`rgb(${g},${g},${g})`;
+   if(leaf){for(const s of[-1,1]){x.save();x.translate(px,py);x.rotate(ang+s*(.6+R()*.5));const ll=round?5.5:7,lw=round?5:3.4;x.beginPath();x.ellipse(ll+1,0,ll,lw,0,0,7);x.fill();x.restore()}}
+   else for(const s of[-1,1]){const len=(5+R()*3)*(1-t*.3),aa=ang+s*(.8+R()*.3);x.lineWidth=1.4;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(aa)*len,py+Math.sin(aa)*len);x.stroke()}}}
+ return tex(c)}
+const TX={needle:sprayTex(false),leaf:sprayTex(true,false),round:sprayTex(true,true)};
 const SC={deep:new C('#17332b'),mid:new C('#264f3e'),tip:new C('#3f6e4c'),sun:new C('#6f9257')};
 // spruce in units of tree height: stacked, drooping, jagged skirts
-function spruceGeo(seed,T,M,under,droopK){const r=mul(seed),B=GB(),c=new C();
- for(let k=0;k<T;k++){const v=k/(T-1),y0=.17+.81*v,rad=(Math.pow(1-v,.9)*.175+.018)*(.9+r()*.2),dr=(.045+.06*(1-v))*(.8+r()*.4)*droopK,rot=r()*6.3;
+function spruceGeo(seed,T,M,under,droopK,tips,radK=1,dk=0){const r=mul(seed),B=GB(),c=new C();
+ for(let k=0;k<T;k++){const v=k/(T-1),y0=.17+.81*v,rad=(Math.pow(1-v,.9)*.175+.018)*(.9+r()*.2)*radK,dr=(.045+.06*(1-v))*(.8+r()*.4)*droopK,rot=r()*6.3;
   const top=B.v(0,y0+.03,0,0,1,0,c.copy(SC.mid).lerp(SC.deep,.5)),bot=under?B.v(0,y0-dr*.7,0,0,-1,0,SC.deep):-1;const ring=[],n=2*M;
   for(let j=0;j<n;j++){const a=rot+j/n*Math.PI*2+(r()-.5)*.3,tp=j%2===0,rr=rad*(tp?1:.55)*(.85+r()*.3),y=y0-dr*(rr/rad)*(tp?1:.6);
-   c.copy(tp?SC.tip:SC.mid);if(tp)c.lerp(SC.sun,v*.45+r()*.2);ring.push(B.v(Math.cos(a)*rr,y,Math.sin(a)*rr,Math.cos(a),tp?.7:1.2,Math.sin(a),c))}
+   c.copy(tp?SC.tip:SC.mid);if(tp)c.lerp(SC.sun,v*.45+r()*.2);c.lerp(SC.deep,dk);ring.push(B.v(Math.cos(a)*rr,y,Math.sin(a)*rr,Math.cos(a),tp?.7:1.2,Math.sin(a),c));if(tips)tips.push([a,rr,y,dr/rad,v,tp])}
   for(let j=0;j<n;j++){const a=ring[j],b=ring[(j+1)%n];B.t(top,b,a);if(under)B.t(bot,a,b)}}
  return B.geo()}
 // round leafy clumps (aspen crowns, bushes): noise-displaced spheres, gradient by height
-function clumpGeo(seed,clumps,det,dark,light,y0,y1,cc,gold){const r=mul(seed),B=GB(),q=new V3(),nn=new V3(),c=new C(),gc=new C('#d8c85a');
+function clumpGeo(seed,clumps,det,dark,light,y0,y1,cc,gold,extra){const r=mul(seed),B=GB(),q=new V3(),nn=new V3(),c=new C(),gc=new C('#d8c85a');
  const ico=new THREE.IcosahedronGeometry(1,det).attributes.position;
  for(const [cx,cy,cz,rad] of clumps){const off=r()*50,g=gold*r(),base=B?0:0;const idx=[];
   for(let i=0;i<ico.count;i++){q.fromBufferAttribute(ico,i);const d=1+fbm(q.x*1.7+off,q.z*1.7+q.y*1.3,2)*.55;nn.set(cx+q.x*rad*d,cy+q.y*rad*d*.85,cz+q.z*rad*d);
    const t=clamp((nn.y-y0)/(y1-y0)+q.y*.25,0,1);c.copy(dark).lerp(light,t*t*(3-2*t)).lerp(gc,g*t);
    idx.push(B.v(nn.x,nn.y,nn.z,(nn.x-cc[0])+q.x*.8,(nn.y-cc[1])+q.y*.8+.25,(nn.z-cc[2])+q.z*.8,c))}
   for(let i=0;i<idx.length;i+=3)B.t(idx[i],idx[i+1],idx[i+2])}
+ if(extra)extra(B);return B.geo()}
+// spruce boughs: whorls of single branches that sag and lift at the tip, each with a flat spray of needles
+// and a curtain of hanging twigs underneath, dark at the stem and light at the tip
+function spruceBoughs(seed,N){const r=mul(seed),B=GB(),nn=new V3(),c0=new C(),c1=new C(),c2=new C();
+ for(let k=0;k<N;k++){const v=k/(N-1),y0=.13+.85*v,Rr=Math.pow(1-v,.9)*.2+.022,nb=v>.8?4:6,rot=r()*6.3;
+  for(let j=0;j<nb;j++){const a=rot+j/nb*6.283+(r()-.5)*.5,ca=Math.cos(a),sa=Math.sin(a),L=Rr*(.85+r()*.35),W=L*.66+.012,sag=(.25+.3*(1-v))*(.8+r()*.4),yy=y0+(r()-.5)*.02;
+   const p0=[ca*.012,yy,sa*.012],p1=[ca*L*.55,yy-L*.55*sag,sa*L*.55],p2=[ca*L,yy-L*sag*.85+L*.07,sa*L],sx=-sa*W*.5,sz=ca*W*.5;
+   c0.copy(SC.mid).lerp(SC.deep,.4);c1.copy(SC.tip).lerp(SC.mid,r()*.4);c2.copy(SC.tip).lerp(SC.sun,.25+v*.35+r()*.35);nn.set(ca,.8,sa);
+   B.quad([[p0[0]-sx*.5,p0[1],p0[2]-sz*.5],[p0[0]+sx*.5,p0[1],p0[2]+sz*.5],[p1[0]+sx,p1[1],p1[2]+sz],[p1[0]-sx,p1[1],p1[2]-sz]],[[0,0],[0,1],[.5,1],[.5,0]],nn,[c0,c0,c1,c1]);
+   B.quad([[p1[0]-sx,p1[1],p1[2]-sz],[p1[0]+sx,p1[1],p1[2]+sz],[p2[0]+sx*.8,p2[1],p2[2]+sz*.8],[p2[0]-sx*.8,p2[1],p2[2]-sz*.8]],[[.5,0],[.5,1],[1,1],[1,0]],nn,[c1,c1,c2,c2]);
+   const hd=L*(.32+r()*.16),q=[p1[0]*.5,yy-L*.3*sag,p1[2]*.5];
+   B.quad([q,p2,[p2[0],p2[1]-hd*.7,p2[2]],[q[0],q[1]-hd,q[2]]],[[.1,.5],[1,.5],[1,1],[.1,1]],nn,[c1,c2,c1,c0])}}
+ return B.geo()}
+// sprays scattered over leafy clumps; droop pulls the outer ones downward (birch)
+function clumpFringe(seed,clumps,per,cc,dark,light,y0,y1,droop,sz){const r=mul(seed),B=GB(),c=new C(),o=new V3(),d=new V3(),s=new V3(),q=new V3(),nn=new V3();
+ for(const [cx,cy,cz,rad] of clumps)for(let i=0;i<per;i++){q.set(r()*2-1,r()*1.6-.6,r()*2-1).normalize();
+  o.set(cx+q.x*rad*.72,cy+q.y*rad*.62,cz+q.z*rad*.72);d.set(q.x+(r()-.5)*.6,q.y*.5+.15-droop*(.5+r()*.6),q.z+(r()-.5)*.6).normalize();
+  s.set(r()-.5,r()-.5,r()-.5).cross(d).normalize();nn.set(o.x-cc[0],o.y-cc[1]+.15,o.z-cc[2]);
+  const t=clamp((o.y-y0)/(y1-y0)+q.y*.25,0,1);c.copy(dark).lerp(light,t*t*(3-2*t)*.85+.1).multiplyScalar(.95+r()*.15);
+  B.card(o,d,s,rad*sz*(.8+r()*.4),rad*sz*.8,nn,c)}
  return B.geo()}
 function aspenClumps(r,n,rs){const L=[[0,.93,0,.11*rs]];for(let i=0;i<n;i++){const a=i/n*6.28+r()*.6,d=.06+r()*.07,y=.52+r()*.36;L.push([Math.cos(a)*d,y,Math.sin(a)*d,(.08+r()*.05)*rs])}return L}
-const AD=new C('#3a6128'),AL=new C('#84aa46'),BD=new C('#29451e'),BL=new C('#5f8a3a');
+// birch: taller, narrower crown hanging down along the stem
+function birchClumps(r,n,rs){const L=[[0,.9,0,.1*rs],[0,.7,0,.12*rs]];for(let i=0;i<n;i++){const a=i/n*6.28+r()*.7,y=.48+r()*.42,d=.05+r()*.05;L.push([Math.cos(a)*d,y,Math.sin(a)*d,(.08+r()*.04)*rs])}return L}
+// pine: a flat, broken crown of a few needle clouds at the top of a long bare stem
+function pineClumps(r,n){const L=[[0,.93,0,.075]];for(let i=0;i<n;i++){const a=i/n*6.28+r()*.8,d=.05+r()*.09,y=.7+r()*.2;L.push([Math.cos(a)*d,y,Math.sin(a)*d*1.0,.05+r()*.035])}return L}
+const dim=(a,b)=>b.clone().lerp(a,.45);
+const AD=new C('#3a6128'),AL=new C('#84aa46'),BD=new C('#29451e'),BL=new C('#5f8a3a'),RD=new C('#2c4a20'),RL=new C('#789c40'),PD=new C('#1f3a30'),PL=new C('#5e7d4e'),JD=new C('#1e3329'),JL=new C('#4d6b50');
+// juniper: a narrow dark column, slightly wind-bent
+function juniperGeo(seed){const r=mul(seed),B=GB(),c=new C(),ico=new THREE.IcosahedronGeometry(1,2).attributes.position,q=new V3(),off=r()*40,lean=(r()-.5)*.12;const idx=[];
+ for(let i=0;i<ico.count;i++){q.fromBufferAttribute(ico,i);const y=(q.y+1)/2,w=(.2+.12*Math.sin(y*3.1))*(1-y*.55)*(1+fbm(q.x*2+off,q.z*2+q.y*2,2)*.7);
+  const px=q.x*w+lean*y,pz=q.z*w,py=y*1.0;c.copy(JD).lerp(JL,clamp(y*.8+q.x*.15+.1,0,1));idx.push(B.v(px,py,pz,q.x,q.y*.4+.2,q.z,c))}
+ for(let i=0;i<idx.length;i+=3)B.t(idx[i],idx[i+1],idx[i+2]);return B.geo()}
 function instMesh(geo,mat,cap,shadow){const m=new THREE.InstancedMesh(geo,mat,cap);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;m.castShadow=m.receiveShadow=!!shadow;scene.add(m);return m}
-const NV=4,AV=3,BV=3,nearMat=folMat(false),farMatF=folMat(true);
-const NT={asp:trunkMesh(new THREE.MeshLambertMaterial({map:T.bA}),.13,.25,8,3000),spr:null,sprV:[],aspV:[],bushV:[]};
+const NV=4,AV=2,BV=3,JV=2,KV=[NV,AV,AV,3],nearMat=folMat(false),farMatF=folMat(true);
+const fringeMat={needle:folMat(false,TX.needle,115),leaf:folMat(false,TX.leaf,115),round:folMat(false,TX.round,115)};
+// the fringe shares the core's instance matrices and colours, so it costs nothing to place
+function withFringe(core,fgeo,mat){const f=new THREE.InstancedMesh(fgeo,mat,core.instanceMatrix.count);f.instanceMatrix=core.instanceMatrix;f.instanceColor=core.instanceColor;f.count=0;f.frustumCulled=false;f.receiveShadow=true;scene.add(f);core.fringe=f;return core}
+function birchBark(){const [c,x]=cv(64,512);x.fillStyle='#f1eee6';x.fillRect(0,0,64,512);
+ for(let i=0;i<110;i++){x.fillStyle=R()<.85?'#2a2622':'#6a6258';x.fillRect(R()*60-6,R()*512,6+R()*22,1.2+R()*3)}
+ const g=x.createLinearGradient(0,440,0,512);g.addColorStop(0,'rgba(40,34,28,0)');g.addColorStop(1,'rgba(40,34,28,.9)');x.fillStyle=g;x.fillRect(0,440,64,72);return tex(c,true)}
+function pineBark(){const [c,x]=cv(64,512);const g=x.createLinearGradient(0,0,0,512);g.addColorStop(0,'#d28a52');g.addColorStop(.55,'#b8784a');g.addColorStop(.8,'#6e5646');g.addColorStop(1,'#4a3c34');x.fillStyle=g;x.fillRect(0,0,64,512);
+ for(let i=0;i<180;i++){const y=R()*512;x.fillStyle=y>330?'rgba(40,30,24,.5)':'rgba(240,170,110,.35)';x.fillRect(R()*64,y,4+R()*10,2+R()*(y>330?14:5))}return tex(c)}
+const NT={asp:trunkMesh(new THREE.MeshLambertMaterial({map:T.bA,color:'#c4c8b0'}),.13,.25,8,1500),bir:trunkMesh(new THREE.MeshLambertMaterial({map:birchBark()}),.09,.22,8,2500),
+ pin:trunkMesh(new THREE.MeshLambertMaterial({map:pineBark()}),.1,.3,8,2500),spr:null,V:[[],[],[],[]],bushV:[],junV:[]};
 NT.spr=trunkMesh(new THREE.MeshLambertMaterial({map:T.bS}),.08,.36,7,5000);
-for(let i=0;i<NV;i++)NT.sprV.push(instMesh(spruceGeo(101+i*17,11,9,true,1),nearMat,2200,true));
-for(let i=0;i<AV;i++){const r=mul(301+i*13);NT.aspV.push(instMesh(clumpGeo(311+i,aspenClumps(r,7,1),1,AD,AL,.45,1.02,[0,.75,0],.22),nearMat,1400,true))}
-for(let i=0;i<BV;i++){const r=mul(501+i*7),L=[];for(let k=0;k<4;k++)L.push([(r()-.5)*1.1,.35+r()*.35,(r()-.5)*1.1,.45+r()*.3]);NT.bushV.push(instMesh(clumpGeo(511+i,L,1,BD,BL,0,1.1,[0,.2,0],.15),nearMat,3500,true))}
+for(let i=0;i<NV;i++)NT.V[0].push(withFringe(instMesh(spruceGeo(101+i*17,11,9,true,1,null,.6,.7),nearMat,2200,true),spruceBoughs(131+i,14),fringeMat.needle))
+for(let i=0;i<AV;i++){const r=mul(301+i*13),L=aspenClumps(r,7,1);NT.V[1].push(withFringe(instMesh(clumpGeo(311+i,L,1,AD,dim(AD,AL),.45,1.02,[0,.75,0],.1),nearMat,1400,true),clumpFringe(331+i,L,40,[0,.75,0],AD,AL,.45,1.02,.15,1.25),fringeMat.round))}
+for(let i=0;i<AV;i++){const r=mul(351+i*13),L=birchClumps(r,6,1);NT.V[2].push(withFringe(instMesh(clumpGeo(361+i,L,1,RD,dim(RD,RL),.4,1.02,[0,.7,0],.1),nearMat,1600,true),clumpFringe(371+i,L,44,[0,.7,0],RD,RL,.4,1.02,1.1,1.3),fringeMat.leaf))}
+for(let i=0;i<3;i++){const r=mul(401+i*11),L=pineClumps(r,6);L.forEach(c=>c[3]*=1);
+ const g=clumpGeo(411+i,L.map(([x,y,z,rr])=>[x,y,z,rr*.9]),1,PD,dim(PD,PL),.66,1.0,[0,.8,0],0);g.scale(1,.75,1);g.translate(0,.24,0);
+ const f=clumpFringe(421+i,L,56,[0,.8,0],PD,PL,.66,1,.05,1.0);f.scale(1,.75,1);f.translate(0,.24,0);NT.V[3].push(withFringe(instMesh(g,nearMat,1500,true),f,fringeMat.needle))}
+for(let i=0;i<BV;i++){const r=mul(501+i*7),L=[];for(let k=0;k<4;k++)L.push([(r()-.5)*1.1,.35+r()*.35,(r()-.5)*1.1,.45+r()*.3]);
+ NT.bushV.push(withFringe(instMesh(clumpGeo(511+i,L.map(([x,y,z,rr])=>[x,y,z,rr*.7]),1,BD,dim(BD,BL),0,1.1,[0,.2,0],.05),nearMat,3500,true),clumpFringe(521+i,L,48,[0,.2,0],BD,BL,0,1.1,.25,1.05),fringeMat.leaf))}
+for(let i=0;i<JV;i++){const r=mul(611+i),L=[];for(let k=0;k<6;k++){const y=.12+k*.15;L.push([(r()-.5)*.05,y,(r()-.5)*.05,.2*(1-y*.6)])}
+ NT.junV.push(withFringe(instMesh(juniperGeo(601+i*5),nearMat,3000,true),clumpFringe(621+i,L,14,[0,.4,0],JD,JL,0,1.05,-1.3,1.25),fringeMat.needle))}
 const flowerM=(()=>{const m=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.045,0),new THREE.MeshBasicMaterial(),9000);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;scene.add(m);return m})();
 const reedM=(()=>{const g=new THREE.CylinderGeometry(.008,.02,1,4);g.translate(0,.5,0);const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial(),14000);m.setColorAt(0,new C());m.count=0;m.frustumCulled=false;scene.add(m);return m})();
 const rockGeo=(det,seed)=>{const g=new THREE.IcosahedronGeometry(1,det),p=g.attributes.position,v=new V3();
@@ -419,34 +488,35 @@ const tintOf=t=>new C().setScalar(.88+((t.seed*2654435761>>>0)%1000)/1000*.24);
 TREES.forEach(t=>t.tint=tintOf(t));
 const NEAR_R=170,nearU={value:new THREE.Vector3(1e9,1e9,NEAR_R)};let nearCX=1e9,nearCZ=1e9;
 function put(m,i,c){m.setMatrixAt(i,dummy.matrix);if(c)m.setColorAt(i,c)}
-function setTree(t){if(t.aspen){dummy.scale.set(t.h*t.s,t.h,t.h*t.s)}else{const w=t.h*.92*t.s;dummy.scale.set(w,t.h,w)}dummy.position.set(t.x,t.y-.25,t.z);dummy.rotation.set(0,(t.seed%628)/100,0);dummy.updateMatrix()}
+function setTree(t){if(t.k===1||t.k===3){dummy.scale.set(t.h*t.s,t.h,t.h*t.s)}else if(t.k===2){const w=t.h*.85*t.s;dummy.scale.set(w,t.h,w)}else{const w=t.h*.92*t.s;dummy.scale.set(w,t.h,w)}dummy.position.set(t.x,t.y-.25,t.z);dummy.rotation.set(0,(t.seed%628)/100,0);dummy.updateMatrix()}
 function rebuildNear(cx,cz){nearCX=cx;nearCZ=cz;nearU.value.set(cx,cz,NEAR_R);
- let na=0,ns=0,nf=0,nr=0;const cS=NT.sprV.map(()=>0),cA=NT.aspV.map(()=>0),cB=NT.bushV.map(()=>0);
- around(tGrid,TG,cx,cz,NEAR_R,t=>{const v=t.seed%(t.aspen?AV:NV),M=t.aspen?NT.aspV[v]:NT.sprV[v],cnt=t.aspen?cA:cS;if(cnt[v]>=M.instanceMatrix.count)return;
+ let nf=0,nr=0;const cT=NT.V.map(a=>a.map(()=>0)),cB=NT.bushV.map(()=>0),cJ=NT.junV.map(()=>0),TR=[[NT.spr,0,1,.9],[NT.asp,0,.85,.86],[NT.bir,0,.7,.88],[NT.pin,0,.8,.8]];
+ around(tGrid,TG,cx,cz,NEAR_R,t=>{const v=t.seed%KV[t.k],M=NT.V[t.k][v],cnt=cT[t.k];if(cnt[v]>=M.instanceMatrix.count)return;
   setTree(t);put(M,cnt[v]++,t.tint);
-  const r=mul(t.seed+1);dummy.rotation.set((r()-.5)*.05,r()*6,(r()-.5)*.05);
-  if(t.aspen){if(na>=3000)return;dummy.position.set(t.x,t.y-.4,t.z);const w=.85+r()*.4;dummy.scale.set(w,t.h*.86,w);dummy.updateMatrix();put(NT.asp,na++)}
-  else{if(ns>=5000)return;dummy.position.set(t.x,t.y-.4,t.z);const w=1+r()*.4;dummy.scale.set(w,t.h*.9,w);dummy.updateMatrix();put(NT.spr,ns++)}});
- around(bGrid,30,cx,cz,110,b=>{const v=b.seed%BV,M=NT.bushV[v];if(cB[v]>=M.instanceMatrix.count)return;dummy.position.set(b.x,b.y-.15,b.z);dummy.rotation.set(0,b.seed%6,0);dummy.scale.setScalar(b.s);dummy.updateMatrix();put(M,cB[v]++,TINT1)});
+  const r=mul(t.seed+1),tr=TR[t.k];if(tr[1]>=tr[0].instanceMatrix.count)return;dummy.rotation.set((r()-.5)*.05,r()*6,(r()-.5)*.05);
+  dummy.position.set(t.x,t.y-.4,t.z);const w=tr[2]*(1+r()*.35)*(.45+t.h/36);dummy.scale.set(w,t.h*tr[3],w);dummy.updateMatrix();put(tr[0],tr[1]++)});
+ around(bGrid,30,cx,cz,110,b=>{const J=b.j,arr=J?NT.junV:NT.bushV,c=J?cJ:cB,v=b.seed%arr.length,M=arr[v];if(c[v]>=M.instanceMatrix.count)return;
+  dummy.position.set(b.x,b.y-.15,b.z);dummy.rotation.set(0,b.seed%6,0);if(J){const hh=b.s*(1.3+(b.seed%7)/3);dummy.scale.set(b.s*1.1,hh,b.s*1.1)}else dummy.scale.setScalar(b.s);dummy.updateMatrix();put(M,c[v]++,TINT1)});
  const FC=8;let ns2=0,nst=0;for(let a=Math.floor((cx-80)/FC);a<=Math.floor((cx+80)/FC);a++)for(let b=Math.floor((cz-80)/FC);b<=Math.floor((cz+80)/FC);b++){
   const x0=a*FC,z0=b*FC;if((x0-cx)**2+(z0-cz)**2>80*80||!inArea(x0,z0))continue;const r=mul(a*92821+b*68917+5),L=land(x0+4,z0+4),sf=surfAt(x0+4,z0+4);
   if(sf>-900||L.c===7)for(let i=0;i<34&&nr<14000;i++){const x=x0+r()*FC,z=z0+r()*FC,h=H(x,z),s=surfAt(x,z);if(s<-900||h<s-.9||h>s+.4||r()<.25)continue;dummy.position.set(x,Math.min(h,s)-.1,z);dummy.rotation.set((r()-.5)*.3,0,(r()-.5)*.3);dummy.scale.set(1,1.1+r()*1.4,1);dummy.updateMatrix();put(reedM,nr++,REED[i%3])}
   const fl=L.c===3||L.c===6||L.c===8?12:L.c===5?18:L.c===4&&L.t===0?8:L.c===1?2:0;
   for(let i=0;i<fl&&nf<9000;i++){const x=x0+r()*FC,z=z0+r()*FC;if(onPath(x,z,.4)||surfAt(x,z)>-900)continue;dummy.position.set(x,H(x,z)+.25+r()*.35,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(.7+r()*.8);dummy.updateMatrix();put(flowerM,nf++,L.c===5?FLW[4]:FLW[i%11===0?3:i%7===0?4:i%3===0?1:i%2?0:2])}
   const st=L.c===6?6:L.c===4?3:L.c===5?1:0;
-  for(let i=0;i<st+3&&ns2<7000;i++){const x=x0+r()*FC,z=z0+r()*FC,l=lineAt(x,z),pd=pathD(x,z);const edge=l===1&&pd>.3&&pd<1.1,tr=l===2&&pd<.6;if(i>=st&&!edge&&!tr)continue;if(surfAt(x,z)>-900||inBuilding(x,z,.5))continue;
+  for(let i=0;i<st+3&&ns2<7000;i++){const x=x0+r()*FC,z=z0+r()*FC,l=lineAt(x,z),pd=pathD(x,z);const edge=l===1&&pd>.3&&pd<1.1,tr=l===2&&pd<.6;if(i>=st&&!edge&&!tr)continue;if(surfAt(x,z)>-900)continue;
    const s=.08+r()*r()*.35;dummy.position.set(x,H(x,z)-s*.2,z);dummy.rotation.set(r()*3,r()*6,r()*3);dummy.scale.set(s*1.5,s*.7,s*1.2);dummy.updateMatrix();put(stoneM,ns2++,STN[i%3])}
   if(L.c===4&&L.t===0)for(let i=0;i<3&&nst<2000;i++){const x=x0+r()*FC,z=z0+r()*FC;if(!freeSpot(x,z,.5))continue;const s=.25+r()*.2;dummy.position.set(x,H(x,z),z);dummy.rotation.set(0,r()*6,0);dummy.scale.set(s,.25+r()*.35,s);dummy.updateMatrix();put(stumpM,nst++)}}
- const all=[[NT.asp,na],[NT.spr,ns],[flowerM,nf],[reedM,nr],[stoneM,ns2],[stumpM,nst]];NT.sprV.forEach((m,i)=>all.push([m,cS[i]]));NT.aspV.forEach((m,i)=>all.push([m,cA[i]]));NT.bushV.forEach((m,i)=>all.push([m,cB[i]]));
- for(const [m,n] of all){m.count=n;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}}
+ const all=[[flowerM,nf],[reedM,nr],[stoneM,ns2],[stumpM,nst]];TR.forEach(tr=>all.push([tr[0],tr[1]]));NT.V.forEach((a,k)=>a.forEach((m,i)=>all.push([m,cT[k][i]])));NT.bushV.forEach((m,i)=>all.push([m,cB[i]]));NT.junV.forEach((m,i)=>all.push([m,cJ[i]]));
+ for(const [m,n] of all){m.count=n;if(m.fringe)m.fringe.count=n;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}}
 const TINT1=new C(1,1,1);
 // far: the same trees as simpler versions of the same shapes, hidden inside the detailed circle
 const farTrees=(()=>{const order=TREES.map((t,i)=>i);for(let i=order.length-1;i>0;i--){const j=(R()*(i+1))|0;[order[i],order[j]]=[order[j],order[i]]}
- const sp=order.filter(i=>!TREES[i].aspen),as=order.filter(i=>TREES[i].aspen);
- const mS=new THREE.InstancedMesh(spruceGeo(101,4,4,false,2.6),farMatF,sp.length),mA=new THREE.InstancedMesh(clumpGeo(311,aspenClumps(mul(7),2,1.25),0,AD,AL,.45,1.02,[0,.75,0],.22),farMatF,as.length);
- sp.forEach((ti,i)=>{const t=TREES[ti];setTree(t);mS.setMatrixAt(i,dummy.matrix);mS.setColorAt(i,t.tint)});
- as.forEach((ti,i)=>{const t=TREES[ti];setTree(t);mA.setMatrixAt(i,dummy.matrix);mA.setColorAt(i,t.tint)});
- dummy.rotation.set(0,0,0);scene.add(mS,mA);return [mS,mA]})();
+ const pm=clumpGeo(411,pineClumps(mul(9),3).map(([x,y,z,r])=>[x,y,z,r*1.3]),0,PD,PL,.66,1,[0,.8,0],0,B=>B.prism(.016,.008,-.32,.75,4,new C('#9a6440')));pm.scale(1,.75,1);pm.translate(0,.24,0);
+ const bg=clumpGeo(361,birchClumps(mul(8),3,1.3),0,RD,RL,.4,1.02,[0,.7,0],.3,B=>B.prism(.014,.007,0,.55,4,new C('#e0dcd0')));
+ const G=[spruceGeo(101,4,4,false,2.6),clumpGeo(311,aspenClumps(mul(7),2,1.25),0,AD,AL,.45,1.02,[0,.75,0],.22),bg,pm];
+ return G.map((g,k)=>{const ids=order.filter(i=>TREES[i].k===k),m=new THREE.InstancedMesh(g,farMatF,Math.max(1,ids.length));m.count=ids.length;
+  ids.forEach((ti,i)=>{const t=TREES[ti];setTree(t);m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,t.tint)});scene.add(m);return m})})();
+dummy.rotation.set(0,0,0);
 const LAUV=new C('#55732f');
 // forest on the 14 km surroundings (AR5 forest only): sparse tree clumps
 {const g=new THREE.ConeGeometry(1,1,6,1,true);g.translate(0,.5,0);const list=[];
@@ -470,21 +540,14 @@ const LAUV=new C('#55732f');
  list.forEach((p,i)=>{const dx=Math.cos(p[4]),dz=-Math.sin(p[4]),h1=H(p[0]+dx*p[3]/2,p[2]+dz*p[3]/2),h2=H(p[0]-dx*p[3]/2,p[2]-dz*p[3]/2);
   dummy.position.set(p[0],(h1+h2)/2+.16,p[2]);dummy.rotation.set(0,p[4],Math.atan2(h1-h2,p[3]));dummy.scale.set(p[3],1,1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)});
  dummy.rotation.set(0,0,0);m.castShadow=m.receiveShadow=true;scene.add(m)}
-// buildings: every FKB footprint, real size and orientation; colours and heights are typical, not surveyed
-{const roofG=(()=>{const g=new THREE.BufferGeometry(),P=[-.5,0,-.5, .5,0,-.5, .5,1,0, -.5,0,-.5, .5,1,0, -.5,1,0,  -.5,0,.5, -.5,1,0, .5,1,0, -.5,0,.5, .5,1,0, .5,0,.5,  -.5,0,-.5, -.5,1,0, -.5,0,.5,  .5,0,-.5, .5,0,.5, .5,1,0];
-  g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.computeVertexNormals();return g})();
- const wallG=new THREE.BoxGeometry(1,1,1);wallG.translate(0,.5,0);
- const walls=new THREE.InstancedMesh(wallG,new THREE.MeshLambertMaterial(),BLD.length),roofs=new THREE.InstancedMesh(roofG,new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),BLD.length);
- const WC=['#a8342a','#ece6d6','#e0b850','#a8342a','#b48250','#8fa0a8','#ece6d6','#5c3a2c'].map(c=>new C(c)),WB=['#d8d4cc','#a4a8a8','#c8b8a0'].map(c=>new C(c)),RC=['#3a3636','#2c2c30','#5e3a30','#3a3636'].map(c=>new C(c));
- BLD.forEach((b,i)=>{const r=mul(i*977+3),cs=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>H(b.x+(u*b.w/2)*b.c+(v*b.d/2)*b.s,b.z-(u*b.w/2)*b.s+(v*b.d/2)*b.c));
-  const lo=Math.min(...cs),hi=Math.max(...cs),area=b.w*b.d,hh=area<25?2.3:b.k&&area>250?6+r()*3:area>400?7:4.2+r()*1.6;
-  dummy.rotation.set(0,b.a,0);dummy.position.set(b.x,lo-1.2,b.z);dummy.scale.set(b.w,hi-lo+1.2+hh,b.d);dummy.updateMatrix();walls.setMatrixAt(i,dummy.matrix);walls.setColorAt(i,b.k?WB[i%3]:WC[(r()*WC.length)|0]);
-  const rh=(b.k&&area>250?.1:.36)*b.d;dummy.position.set(b.x,hi+hh,b.z);dummy.scale.set(b.w+.7,rh,b.d+.8);dummy.updateMatrix();roofs.setMatrixAt(i,dummy.matrix);roofs.setColorAt(i,RC[i%4])});
- dummy.rotation.set(0,0,0);for(const m of[walls,roofs]){m.castShadow=m.receiveShadow=true;scene.add(m)}}
-// bridge decks where roads cross water
-{const list=[];for(let j=0;j<NI;j++)for(let i=0;i<NI;i++){const k=j*NI+i;if(IN.s[k]>-900&&(IN.pk[k]>>6)===3&&IN.d[k]<30)list.push([i*IN.st-HALF,IN.s[k]+.45,j*IN.st-HALF])}
- const m=new THREE.InstancedMesh(new THREE.BoxGeometry(IN.st*1.05,.5,IN.st*1.05),new THREE.MeshLambertMaterial({color:'#8a8478'}),Math.max(1,list.length));m.count=list.length;
- list.forEach((p,i)=>{dummy.position.set(p[0],p[1],p[2]);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)});m.castShadow=m.receiveShadow=true;scene.add(m)}
+// wooden footbridges where a path or track crosses water (deck at the water level + posts)
+{const list=[];for(let j=0;j<NI;j++)for(let i=0;i<NI;i++){const k=j*NI+i,l=IN.pk[k]>>6;if(IN.s[k]>-900&&l>0&&l<3&&IN.d[k]<LW[l]*10+14)list.push([i*IN.st-HALF,IN.s[k],j*IN.st-HALF,H(i*IN.st-HALF,j*IN.st-HALF)])}
+ const pl=new THREE.BoxGeometry(IN.st*1.04,.09,.27),post=new THREE.CylinderGeometry(.09,.1,1,6);post.translate(0,.5,0);
+ const m=new THREE.InstancedMesh(pl,new THREE.MeshLambertMaterial({color:'#9a7650'}),Math.max(1,list.length*10)),mp=new THREE.InstancedMesh(post,new THREE.MeshLambertMaterial({color:'#5a4634'}),Math.max(1,list.length*2));
+ const PC=['#ffffff','#e4dccc','#cfc0a8','#b8a890'].map(c=>new C(c));let n=0,np=0;
+ list.forEach((p,i)=>{for(let q=0;q<10;q++){const z=p[2]-IN.st/2+(q+.5)*IN.st/10;dummy.position.set(p[0],p[1]+.55+hash(i,q)*.03,z);dummy.rotation.set(0,(hash(q,i)-.5)*.04,0);dummy.updateMatrix();m.setMatrixAt(n,dummy.matrix);m.setColorAt(n++,PC[(i*7+q*3)%4])}
+  if(i%2===0)for(const s of[-1,1]){const y0=Math.min(p[3],p[1])-.5;dummy.position.set(p[0]+s*IN.st*.5,y0,p[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,p[1]+.55-y0,1);dummy.updateMatrix();mp.setMatrixAt(np++,dummy.matrix);dummy.scale.set(1,1,1)}});
+ m.count=n;mp.count=np;dummy.rotation.set(0,0,0);m.castShadow=m.receiveShadow=true;mp.castShadow=true;scene.add(m,mp)}
 
 /* ---------- grass (GPU, wraps around the player) ---------- */
 const gU={uTime:{value:0},uCam:{value:new THREE.Vector2()},uPlayer:{value:new THREE.Vector2()},hm:{value:hmTex},
@@ -611,7 +674,6 @@ function drawMapBase(){const x=mapBase.getContext('2d'),img=x.createImageData(MA
   const l=p>>6,d=IN.d[k]/10;if(l===3&&d<3.5){r=g=b=c===7?150:130}else if(l===2&&d<1.6){r=150;g=110;b=80}else if(l===1&&d<1.2&&((i+j)>>1)%3){r=176;g=48;b=40}
   const o=(j*MAPN+i)*4;img.data[o]=r;img.data[o+1]=g;img.data[o+2]=b;img.data[o+3]=255}
  x.putImageData(img,0,0);
- x.fillStyle='#5a4a44';for(const b of BLD){if(!inInner(b.x,b.z))continue;x.save();x.translate(W2M(b.x),W2M(b.z));x.rotate(-b.a);const s=MAPN/(2*MR);x.fillRect(-b.w*s/2,-b.d*s/2,Math.max(1.5,b.w*s),Math.max(1.5,b.d*s));x.restore()}
  x.fillStyle='#3a2b26';x.textAlign='center';x.font='italic 600 22px "Alegreya Sans",sans-serif';x.fillText('Hurdalsjøen',W2M(LAKE.x),W2M(LAKE.z));
  x.font='italic 600 17px "Alegreya Sans",sans-serif';x.beginPath();x.arc(W2M(TW.x),W2M(TW.z),5,0,7);x.fill();x.fillText('Utkikkstårnet',W2M(TW.x),W2M(TW.z)-12);
  x.font='700 22px "Alegreya Sans SC",sans-serif';x.fillText('N',MAPN-34,44);x.beginPath();x.moveTo(MAPN-34,52);x.lineTo(MAPN-41,76);x.lineTo(MAPN-34,70);x.lineTo(MAPN-27,76);x.closePath();x.fill();
@@ -701,7 +763,7 @@ function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math
  sky.position.copy(camera.position);stars.position.copy(camera.position);
  renderer.render(scene,camera)}
 $('#load').remove();$('#begin').disabled=false;frame();
-if(/debug/.test(location.search))window.__g={P,setTod,TW,rebuildNear,TREES,NT,scene,sun,land,BLD,get state(){return state},set q(v){qual=v;applyQual()},climb};
+if(/debug/.test(location.search))window.__g={P,setTod,TW,rebuildNear,TREES,NT,scene,sun,land,BUSH,lineAt,surfAt,pathD,H,onBridge,groundY,get state(){return state},set q(v){qual=v;applyQual()},climb};
 })();
 </script>
 </body>
