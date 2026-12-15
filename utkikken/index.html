@@ -30,6 +30,7 @@ h1{margin:0;font:800 clamp(56px,11vw,132px)/.9 var(--sc);color:#fff8ea;text-shad
 #prompt{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);opacity:0;transition:opacity .2s;white-space:nowrap}
 kbd{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 6px;margin-right:6px;font:700 13px var(--f)}
 #hint{position:absolute;left:18px;bottom:18px;font-size:14px;opacity:.9;transition:opacity 1.5s;max-width:70vw}
+#mini{position:absolute;right:16px;bottom:16px;width:min(180px,26vw);height:auto;aspect-ratio:1;border-radius:50%;border:3px solid rgba(239,229,200,.9);box-shadow:0 4px 16px rgba(0,0,0,.4)}
 #toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);font:800 clamp(28px,4vw,44px) var(--sc);opacity:0;transition:opacity .5s;white-space:nowrap}
 #lockmsg{position:absolute;left:50%;top:38%;transform:translateX(-50%);background:rgba(20,28,14,.55);padding:8px 18px;border-radius:30px;display:none}
 #pause{background:rgba(16,22,12,.55)}
@@ -56,8 +57,9 @@ kbd{display:inline-block;border:1.5px solid currentColor;border-radius:5px;paddi
   <div id="dot"></div>
   <div id="prompt"></div>
   <div id="toast"></div>
+  <canvas id="mini" width="180" height="180"></canvas>
   <div id="lockmsg">Klikk for å se deg rundt</div>
-  <div id="hint">WASD gå · Shift løp · <kbd>E</kbd> klatre i tårnet · <kbd>M</kbd> kart · <kbd>T</kbd> tid på døgnet · <kbd>H</kbd> skjul alt · Esc meny</div>
+  <div id="hint">WASD gå · Shift løp · Mellomrom hopp · <kbd>F</kbd> juks: fly · <kbd>E</kbd> klatre i tårnet · <kbd>M</kbd> stort kart · <kbd>T</kbd> tid på døgnet · <kbd>H</kbd> skjul alt · Esc meny</div>
 </div>
 
 <div id="map" hidden><div id="mapw"><canvas id="mapc" width="760" height="760"></canvas><p>Hurdal · 1:1 · høydekurver hver 10. meter · <kbd>M</kbd> lukk</p></div></div>
@@ -66,8 +68,8 @@ kbd{display:inline-block;border:1.5px solid currentColor;border-radius:5px;paddi
   <h1>Utkikken</h1>
   <p>Hurdal, nordenden av Hurdalsjøen</p>
   <button class="btn" id="begin" disabled>Gå inn i skogen</button>
-  <small><span id="touch">Krever mus og tastatur.</span>Ingen oppdrag. Bare gå. Alt er i ekte målestokk og bygd på ekte kartdata: terreng, vann, stier, jorder, myr og skogtyper fra Kartverket og NIBIO. 2,8 × 2,8 km å gå på, du er 1,8 m høy og går i vanlig gangfart. Skru gjerne på lyden.</small>
-  <small class="credit">Høydedata, vann og stier © Kartverket · Arealtyper og treslag © NIBIO AR5 (CC BY 4.0)</small>
+  <small><span id="touch">Krever mus og tastatur.</span>Ingen oppdrag. Bare gå. Alt er i ekte målestokk og bygd på ekte kartdata: terreng, vann, stier, grusveier, jorder, myr og skogtyper fra Kartverket og NIBIO. 2,8 × 2,8 km å gå på, du er 1,8 m høy og går i vanlig gangfart. Skru gjerne på lyden.</small>
+  <small class="credit">Høydedata, vann, stier og veier © Kartverket · Arealtyper og treslag © NIBIO AR5 (CC BY 4.0)</small>
 </div>
 
 <div id="pause" class="ov" hidden>
@@ -287,7 +289,7 @@ function groundMat(){const m=new THREE.MeshLambertMaterial({color:0xffffff});
    vec2 g=(vW.xz+${HALF.toFixed(1)})/${IN.st.toFixed(6)};vec2 i0=floor(g),f=fract(g);
    vec3 col=mix(mix(landCol(floor(tex(i0).r*255.+.5),vW.xz),landCol(floor(tex(i0+vec2(1,0)).r*255.+.5),vW.xz),f.x),mix(landCol(floor(tex(i0+vec2(0,1)).r*255.+.5),vW.xz),landCol(floor(tex(i0+vec2(1,1)).r*255.+.5),vW.xz),f.x),f.y);
    float lp=floor(tex(floor(g+.5)).r*255.+.5);float lc=floor(lp/64.);float d=texture2D(tDst,(g+.5)/${NI}.).r*25.5+(vn(vW.xz*.7)-.5)*.25;
-   if(lc>2.5){col=mix(vec3(.6,.57,.5),col,smoothstep(2.6,3.4,d));}
+   if(lc>2.5){float gr=vn(vW.xz*9.)*.6+vn(vW.xz*31.)*.4;vec3 gv=mix(vec3(.5,.44,.35),vec3(.72,.66,.55),gr);gv*=1.-.16*smoothstep(.5,.15,abs(d-1.1));gv=mix(gv,vec3(.45,.47,.27),smoothstep(.35,.1,d)*.35*vn(vW.xz*.5));col=mix(gv,col,smoothstep(2.3,3.2,d));}
    else if(lc>1.5){float rut=smoothstep(.45,.2,abs(d-1.)) ;col=mix(col,vec3(.5,.4,.27),rut*.9);col=mix(col,vec3(.45,.5,.25),smoothstep(.4,.2,d)*.5);}
    else if(lc>.5){col=mix(vec3(.48,.36,.22),col,smoothstep(.35,.75,d));}
    col=mix(col,vec3(.46,.42,.36),smoothstep(.82,.7,vNy));
@@ -540,8 +542,8 @@ const LAUV=new C('#55732f');
  list.forEach((p,i)=>{const dx=Math.cos(p[4]),dz=-Math.sin(p[4]),h1=H(p[0]+dx*p[3]/2,p[2]+dz*p[3]/2),h2=H(p[0]-dx*p[3]/2,p[2]-dz*p[3]/2);
   dummy.position.set(p[0],(h1+h2)/2+.16,p[2]);dummy.rotation.set(0,p[4],Math.atan2(h1-h2,p[3]));dummy.scale.set(p[3],1,1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)});
  dummy.rotation.set(0,0,0);m.castShadow=m.receiveShadow=true;scene.add(m)}
-// wooden footbridges where a path or track crosses water (deck at the water level + posts)
-{const list=[];for(let j=0;j<NI;j++)for(let i=0;i<NI;i++){const k=j*NI+i,l=IN.pk[k]>>6;if(IN.s[k]>-900&&l>0&&l<3&&IN.d[k]<LW[l]*10+14)list.push([i*IN.st-HALF,IN.s[k],j*IN.st-HALF,H(i*IN.st-HALF,j*IN.st-HALF)])}
+// wooden bridges where a path, track or gravel road crosses water (deck at the water level + posts)
+{const list=[];for(let j=0;j<NI;j++)for(let i=0;i<NI;i++){const k=j*NI+i,l=IN.pk[k]>>6;if(IN.s[k]>-900&&l>0&&IN.d[k]<LW[l]*10+14)list.push([i*IN.st-HALF,IN.s[k],j*IN.st-HALF,H(i*IN.st-HALF,j*IN.st-HALF)])}
  const pl=new THREE.BoxGeometry(IN.st*1.04,.09,.27),post=new THREE.CylinderGeometry(.09,.1,1,6);post.translate(0,.5,0);
  const m=new THREE.InstancedMesh(pl,new THREE.MeshLambertMaterial({color:'#9a7650'}),Math.max(1,list.length*10)),mp=new THREE.InstancedMesh(post,new THREE.MeshLambertMaterial({color:'#5a4634'}),Math.max(1,list.length*2));
  const PC=['#ffffff','#e4dccc','#cfc0a8','#b8a890'].map(c=>new C(c));let n=0,np=0;
@@ -636,17 +638,25 @@ function updDeer(dt){for(const d of deer){d.t-=dt;const dx=d.x-P.x,dz=d.z-P.z,di
 
 /* ---------- player: 1.8 m tall, eyes at 1.68 m, real walking pace ---------- */
 const EYE=1.68,WALK=1.5,RUN=5;
-const P={x:START[0],z:START[1],y:0,yaw:0,pitch:0,onTower:false,bob:0,step:0};
+const P={x:START[0],z:START[1],y:0,yaw:0,pitch:0,onTower:false,bob:0,step:0,vy:0,air:false,fly:false};
+const JUMP=4.2,GRAV=11;
 const keys={};
 function updPlayer(dt){
  const f=new V3(-Math.sin(P.yaw),0,-Math.cos(P.yaw)),r=new V3(Math.cos(P.yaw),0,-Math.sin(P.yaw)),w=new V3();
  if(keys.KeyW||keys.ArrowUp)w.add(f);if(keys.KeyS||keys.ArrowDown)w.sub(f);if(keys.KeyD||keys.ArrowRight)w.add(r);if(keys.KeyA||keys.ArrowLeft)w.sub(r);
  const mv=w.lengthSq()>0;if(mv)w.normalize();const run=keys.ShiftLeft||keys.ShiftRight,sp=P.onTower?1.2:run?RUN:WALK;
+ // cheat: free flight along the view direction, Space up, C down, Shift fast; nothing blocks you
+ if(P.fly){const fs=run?45:14,cp=Math.cos(P.pitch),u=(keys.Space?1:0)-(keys.KeyC||keys.ControlLeft?1:0);let fw=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),st=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  P.x=clamp(P.x+(f.x*cp*fw+r.x*st)*fs*dt,-LIM,LIM);P.z=clamp(P.z+(f.z*cp*fw+r.z*st)*fs*dt,-LIM,LIM);P.y=clamp(P.y+(Math.sin(P.pitch)*fw+u)*fs*dt,Math.max(H(P.x,P.z),surfAt(P.x,P.z))+.2,900);
+  camera.position.set(P.x,P.y+EYE,P.z);camera.rotation.set(P.pitch,P.yaw,0);return}
  const dx=w.x*sp*dt,dz=w.z*sp*dt;
  if(P.onTower){P.x=clamp(P.x+dx,TW.x-2.9,TW.x+2.9);P.z=clamp(P.z+dz,TW.z-2.9,TW.z+2.9);P.y=TOP}
- else{if(!blocked(P.x+dx,P.z))P.x+=dx;if(!blocked(P.x,P.z+dz))P.z+=dz;P.y+=(groundY(P.x,P.z)-P.y)*Math.min(1,dt*12)}
+ else{if(!blocked(P.x+dx,P.z))P.x+=dx;if(!blocked(P.x,P.z+dz))P.z+=dz;const gy=groundY(P.x,P.z);
+  if(!P.air&&keys.Space){P.vy=JUMP;P.air=true}
+  if(P.air||P.y>gy+.6){P.air=true;P.vy-=GRAV*dt;P.y+=P.vy*dt;if(P.y<=gy){P.y=gy;P.vy=0;P.air=false;sfx.step(true)}}
+  else P.y+=(gy-P.y)*Math.min(1,dt*12)}
  const rm=matchMedia('(prefers-reduced-motion:reduce)').matches,stride=run?1.3:.75;
- if(mv){P.bob+=dt*sp/stride*Math.PI;P.step+=sp*dt;if(P.step>stride){P.step=0;sfx.step(run)}}
+ if(mv&&!P.air){P.bob+=dt*sp/stride*Math.PI;P.step+=sp*dt;if(P.step>stride){P.step=0;sfx.step(run)}}
  camera.position.set(P.x,P.y+EYE+(mv&&!rm?Math.abs(Math.sin(P.bob))*(run?.06:.035):0),P.z);camera.rotation.set(P.pitch,P.yaw,mv&&!rm?Math.sin(P.bob)*.004:0)}
 
 /* ---------- audio ---------- */
@@ -679,9 +689,14 @@ function drawMapBase(){const x=mapBase.getContext('2d'),img=x.createImageData(MA
  x.font='700 22px "Alegreya Sans SC",sans-serif';x.fillText('N',MAPN-34,44);x.beginPath();x.moveTo(MAPN-34,52);x.lineTo(MAPN-41,76);x.lineTo(MAPN-34,70);x.lineTo(MAPN-27,76);x.closePath();x.fill();
  const sb=W2M(500)-W2M(0);x.fillRect(20,MAPN-40,sb,4);x.fillRect(20,MAPN-46,2,10);x.fillRect(20+sb-2,MAPN-46,2,10);
  x.font='13px "Alegreya Sans",sans-serif';x.textAlign='left';x.fillText('500 m',24,MAPN-48);x.textAlign='right';x.fillText('Kartverket (høyde, FKB) · NIBIO AR5',MAPN-10,MAPN-10)}
-let mapOpen=false,mapDrawn=false;
+let mapOpen=false,mapDrawn=false,miniT=0;
 function drawMap(){const c=$('#mapc'),x=c.getContext('2d');x.drawImage(mapBase,0,0);
  x.save();x.translate(W2M(P.x),W2M(P.z));x.rotate(-P.yaw);x.fillStyle='#c2412f';x.beginPath();x.moveTo(0,-13);x.lineTo(9,10);x.lineTo(0,4);x.lineTo(-9,10);x.closePath();x.fill();x.restore()}
+// small compass map in the corner: 500 m across, turns with you
+function drawMini(){if(!mapDrawn){drawMapBase();mapDrawn=true}const c=$('#mini'),x=c.getContext('2d'),S=c.width,k=S/(W2M(500)-W2M(0));
+ x.save();x.clearRect(0,0,S,S);x.beginPath();x.arc(S/2,S/2,S/2-2,0,7);x.clip();x.fillStyle='#cfc6a8';x.fillRect(0,0,S,S);x.translate(S/2,S/2);x.rotate(P.yaw);x.scale(k,k);x.imageSmoothingEnabled=true;x.drawImage(mapBase,-W2M(P.x),-W2M(P.z));x.restore();
+ x.fillStyle='#c2412f';x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(S/2,S/2-11);x.lineTo(S/2+7,S/2+8);x.lineTo(S/2,S/2+3);x.lineTo(S/2-7,S/2+8);x.closePath();x.stroke();x.fill();
+ x.fillStyle='#3a2b26';x.font='700 15px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('N',S/2+Math.sin(P.yaw)*(S/2-13),S/2-Math.cos(P.yaw)*(S/2-13));x.textBaseline='alphabetic'}
 function toggleMap(){mapOpen=!mapOpen;if(mapOpen&&!mapDrawn){drawMapBase();mapDrawn=true}$('#map').hidden=!mapOpen;if(mapOpen)drawMap()}
 
 /* ---------- tower interaction ---------- */
@@ -716,6 +731,7 @@ function pause(){if(state!=='play'||paused)return;paused=true;$('#pause').hidden
 addEventListener('keydown',e=>{if(state!=='play'||paused)return;keys[e.code]=true;
  if(e.code==='KeyE'&&curInt)climb();
  if(e.code==='KeyM')toggleMap();
+ if(e.code==='KeyF'&&!e.repeat){P.fly=!P.fly;if(P.fly){if(P.onTower){P.onTower=false}P.y+=.5}else{P.air=true;P.vy=0}toast(P.fly?'Juks på: fly':'Juks av')}
  if(e.code==='KeyT'){const k=TODS[(TODS.indexOf(tod)+1)%TODS.length];setTod(k,3);toast(PAL[k].name)}
  if(e.code==='KeyH'){hideHud=!hideHud;$('#hud').style.opacity=hideHud?0:1}
  if(e.code==='Escape')pause();
@@ -752,7 +768,7 @@ function updMotes(dt){const p=motes.geometry.attributes.position,o=motes.userDat
 function frame(){requestAnimationFrame(frame);const raw=clock.getDelta(),dt=Math.min(raw,.05);tAll+=dt;gU.uTime.value=tAll;fU.uTime.value=tAll;
  if(state==='title'){const a=tAll*.03;const x=TW.x+Math.sin(a)*32,z=TW.z+Math.cos(a)*32;camera.position.set(x,H(x,z)+EYE,z);camera.lookAt(TW.x,TY+11,TW.z);P.x=x;P.z=z;P.y=H(x,z)}
  if(Math.hypot(P.x-nearCX,P.z-nearCZ)>25)rebuildNear(P.x,P.z);
- if(state==='play'&&!paused){updPlayer(dt);updInteract();if(mapOpen)drawMap();
+ if(state==='play'&&!paused){updPlayer(dt);updInteract();if(mapOpen)drawMap();miniT-=dt;if(miniT<=0){miniT=.1;drawMini()}
   birdT-=dt;if(birdT<=0){birdT=2+Math.random()*6;if(cur.star<.4)(Math.random()<.12?sfx.cuckoo:sfx.bird)()}
   nightT-=dt;if(nightT<=0){nightT=.8+Math.random()*1.4;if(cur.star>.5)(Math.random()<.06?sfx.owl:sfx.cricket)()}
   if(!perf.done){perf.t+=raw;perf.n++;if(perf.t>5){const ms=perf.t/perf.n*1000;perf.done=true;if(ms>34&&qual!=='lav'){qual=(qual==='hoy'&&ms<50)?'mid':'lav';applyQual();toast('Grafikk: '+(qual==='mid'?'Middels':'Lav'))}}}}
