@@ -85,7 +85,7 @@ kbd{display:inline-block;border:1.5px solid currentColor;border-radius:5px;paddi
 (async()=>{
 const $=s=>document.querySelector(s);
 let DATA,BIN;
-try{const [a,b]=await Promise.all([fetch('hurdal.json'),fetch('hurdal.bin')]);if(!a.ok||!b.ok)throw 0;DATA=await a.json();BIN=await b.arrayBuffer()}catch(e){$('#load').textContent='Klarte ikke å hente kartdata. Last siden på nytt.';return}
+try{const [a,b]=await Promise.all([fetch('hurdal.json'),fetch('hurdal.txt')]);if(!a.ok||!b.ok)throw 0;DATA=await a.json();const t=atob((await b.text()).trim()),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);BIN=u.buffer}catch(e){$('#load').textContent='Klarte ikke å hente kartdata. Last siden på nytt.';return}
 $('#load').textContent='Planter skogen …';await new Promise(r=>setTimeout(r,30));
 
 const V3=THREE.Vector3,C=THREE.Color;
